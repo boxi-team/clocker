@@ -172,6 +172,8 @@ public class LiveGameService {
         try {
             Rank r = LiveMapper.rankFromEntries(riot.leagueEntries(region, puuid), queueId);
             rankCache.put(key, new Cached<>(System.currentTimeMillis(), r));
+            // Every player ever seen would stay in memory otherwise.
+            if (rankCache.size() > 10_000) rankCache.values().removeIf(c -> !c.fresh(RANK_TTL_MS));
             return r;
         } catch (RuntimeException e) {
             log.warn("[live] rank lookup failed for a player on {}: {}", region, e.getMessage());

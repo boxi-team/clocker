@@ -1,0 +1,22 @@
+/* Light theme "Blue": the dark theme's cyan + violet, on white. Active when <html data-theme="light-blue">. */
+:root[data-theme="light-blue"] {
+    --color-ink: #f8fbff;           /* page background: cool white */
+    --color-fg: #0b1220;            /* text/borders/glass: navy-black */
+    --color-accent: #0284c7;        /* main highlight: cyan, darkened to read on white */
+    --color-accent-strong: #06b6d4; /* background light */
+    --color-violet: #7c3aed;        /* secondary highlight: violet */
+    --color-win: #2563eb;
+    --color-loss: #e11d48;
+    --color-muted: #64748b;
+    --color-black: #d6e2f0;         /* wells and modal veils: pale blue-grey */
+
+    /* Tailwind golds/silver used for S tier, rank text, podium: darker so they read on white */
+    --color-amber-200: #b45309;
+    --color-amber-300: #b45309;
+    --color-amber-400: #a16207;
+    --color-slate-300: #64748b;
+    --glass-fill: 72%;              /* cards are 72% solid background, so the grid behind them stops showing */
+    --logo-stroke: 2;               /* logo line thickness */
+    --logo-line: var(--color-ink);  /* logo lines light, on top of the badge */
+    --logo-badge: var(--color-fg);  /* dark hexagon behind the logo so it reads on white */
+}

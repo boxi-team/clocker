@@ -48,7 +48,7 @@ class PlayerControllerTest {
         props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120,
                 false, "euw1", 1000, "", false, "euw1", 100);
 
-        PlayerController controller = new PlayerController(db, catalog, dd, players, queries, jobs, props);
+        PlayerController controller = new PlayerController(db, catalog, dd, players, queries, jobs, props, new com.lolstats.config.RiotLookupLimit());
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();
@@ -99,5 +99,30 @@ class PlayerControllerTest {
                 .andExpect(status().isAccepted())
                 .andExpect(jsonPath("$.data.id").value("job-123"))
                 .andExpect(jsonPath("$.data.status").value("queued"));
+    }
+
+    @Test
+    void olderMatchesRejectsWithinCooldown() throws Exception {
+        PlayerRow player = new PlayerRow("puuid-caps", "euw1", "Caps", "G2", 750, 588, null, null, null);
+        when(players.findPlayer("euw1", "Caps", "G2")).thenReturn(player);
+        when(db.update(contains("last_older_requested_at = now()"), eq("puuid-caps"), eq(120))).thenReturn(0);
+        when(db.one(contains("AS wait"), eq(120), eq("puuid-caps"))).thenReturn(Map.of("wait", 90));
+
+        mvc.perform(post("/v1/players/euw1/Caps/G2/matches/older"))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(jsonPath("$.error.code").value("REFRESH_COOLDOWN"));
+        verify(players, never()).importOlderMatches(any(), any(), anyInt());
+    }
+
+    @Test
+    void olderMatchesImportsWhenSlotIsFree() throws Exception {
+        PlayerRow player = new PlayerRow("puuid-caps", "euw1", "Caps", "G2", 750, 588, null, null, null);
+        when(players.findPlayer("euw1", "Caps", "G2")).thenReturn(player);
+        when(db.update(contains("last_older_requested_at = now()"), eq("puuid-caps"), eq(120))).thenReturn(1);
+        when(players.importOlderMatches(eq("puuid-caps"), any(), eq(20))).thenReturn(new PlayerService.ImportResult(5, 1, 14));
+
+        mvc.perform(post("/v1/players/euw1/Caps/G2/matches/older"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.stored").value(5));
     }
 }

@@ -11,7 +11,7 @@ import { TIERS, ROLES, QUEUES, TAGS, DEFAULTS, ROLE_LABEL, QUEUE_LABEL, tierLabe
 
 const Chip = ({ active, onClick, children }) => (
     <button onClick={onClick} aria-pressed={active}
-            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${active ? 'border-accent/50 bg-accent/15 text-accent' : 'border-white/10 bg-white/[0.04] text-white/60 hover:text-white'}`}>
+            className={`rounded-full border px-3 py-1 text-xs font-medium transition ${active ? 'border-accent/50 bg-accent/15 text-accent' : 'border-fg/10 bg-fg/[0.04] text-fg/60 hover:text-fg'}`}>
         {children}
     </button>
 );
@@ -26,17 +26,17 @@ function Grid({ params, set }) {
     return (
         <>
             <div className="mb-5 flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 py-2 transition focus-within:border-accent/50">
-                    <Search size={14} className="text-white/40" aria-hidden />
+                <label className="flex items-center gap-2 rounded-lg border border-fg/[0.08] bg-fg/[0.04] px-3 py-2 transition focus-within:border-accent/50">
+                    <Search size={14} className="text-fg/40" aria-hidden />
                     <span className="sr-only">Search champion</span>
                     <input value={q} onChange={(e) => set({ q: e.target.value })} placeholder="Search champion"
-                           className="w-48 bg-transparent text-sm outline-none placeholder:text-white/35" />
+                           className="w-48 bg-transparent text-sm outline-none placeholder:text-fg/35" />
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                     <Chip active={!tag} onClick={() => set({ tag: null })}>All</Chip>
                     {TAGS.map((t) => <Chip key={t} active={tag === t} onClick={() => set({ tag: tag === t ? null : t })}>{t}</Chip>)}
                 </div>
-                {data && <span className="ml-auto text-sm text-white/40 tabular-nums">{list.length} champions</span>}
+                {data && <span className="ml-auto text-sm text-fg/40 tabular-nums">{list.length} champions</span>}
             </div>
             {error ? <ErrorState error={error} onRetry={retry} />
                 : loading && !data ? (
@@ -50,7 +50,7 @@ function Grid({ params, set }) {
                                 <Glass className="flex h-full flex-col items-center gap-2 p-4 text-center group-hover:-translate-y-0.5">
                                     <Tile label={c.name} src={c.iconUrl} className="h-16 w-16 !rounded-xl" />
                                     <p className="font-display font-semibold leading-tight">{c.name}</p>
-                                    <p className="text-xs text-white/40">{c.title}</p>
+                                    <p className="text-xs text-fg/40">{c.title}</p>
                                     <p className="mt-auto text-[10px] uppercase tracking-wider text-accent/70">{c.tags.join(' · ')}</p>
                                 </Glass>
                             </Link>
@@ -62,7 +62,8 @@ function Grid({ params, set }) {
 }
 
 // S/A/B/C/D computed on the client from the score (Wilson lower bound) percentile, whatever the table is sorted by.
-const TIER_STYLE = { S: '#5ee1ff', A: '#8b7bff', B: '#5aa9ff', C: '#a9b4c0', D: '#ff5d73' };
+const TIER_STYLE = { S: 'var(--color-accent)', A: 'var(--color-violet)', B: 'var(--color-win)', C: 'var(--color-muted)', D: 'var(--color-loss)' };
+const tint = (c, pct) => `color-mix(in oklab, ${c} ${pct}%, transparent)`;
 function tierOf(pos, n) {
     const p = pos / n;
     return p < 0.1 ? 'S' : p < 0.3 ? 'A' : p < 0.6 ? 'B' : p < 0.85 ? 'C' : 'D';
@@ -76,12 +77,12 @@ const LANE_OPTIONS = [
 
 function LaneSelector({ value, onChange }) {
     return (
-        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-white/[0.06] bg-white/[0.03] p-1">
+        <div className="flex flex-wrap items-center gap-1 rounded-xl border border-fg/[0.06] bg-fg/[0.03] p-1">
             {LANE_OPTIONS.map(({ key, label }) => {
                 const active = value === key;
                 return (
                     <button key={key} onClick={() => onChange(key)}
-                            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${active ? 'bg-white/[0.12] text-white shadow-sm' : 'text-white/55 hover:text-white'}`}>
+                            className={`flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-medium transition ${active ? 'bg-fg/[0.12] text-fg shadow-sm' : 'text-fg/55 hover:text-fg'}`}>
                         {key ? <RoleIcon role={key} className={`h-3.5 w-3.5 ${active ? '' : 'opacity-50'}`} /> : null}
                         {label}
                     </button>
@@ -95,8 +96,8 @@ function LaneSelector({ value, onChange }) {
 // size = how many of the best-scored champions go in each tier (4 + 8 + 11 = top 23).
 const CARD_TIERS = [
     { key: 'S+', label: 'S+', size: 4,  color: '#fbbf24', bg: 'rgba(251,191,36,0.12)', border: 'rgba(251,191,36,0.35)' },
-    { key: 'S',  label: 'S',  size: 8,  color: '#5ee1ff', bg: 'rgba(94,225,255,0.10)', border: 'rgba(94,225,255,0.3)' },
-    { key: 'A',  label: 'A',  size: 11, color: '#8b7bff', bg: 'rgba(139,123,255,0.10)', border: 'rgba(139,123,255,0.3)' },
+    { key: 'S',  label: 'S',  size: 8,  color: 'var(--color-accent)', bg: tint('var(--color-accent)', 10), border: tint('var(--color-accent)', 30) },
+    { key: 'A',  label: 'A',  size: 11, color: 'var(--color-violet)', bg: tint('var(--color-violet)', 10), border: tint('var(--color-violet)', 30) },
 ];
 
 function TierCards({ params, set }) {
@@ -134,16 +135,16 @@ function TierCards({ params, set }) {
     return (
         <div className="space-y-3">
             {/* Header matching original tierlist banner */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08] pb-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-fg/[0.08] pb-2.5">
                 <div className="flex items-center gap-2 text-sm">
                     <span className="h-4 w-1 rounded-full bg-accent" />
-                    <span className="font-display font-bold text-white">Tier List</span>
-                    <span className="text-white/40">
+                    <span className="font-display font-bold text-fg">Tier List</span>
+                    <span className="text-fg/40">
                         The best champions for <span className="font-semibold text-accent">{role ? ROLE_LABEL[role] : 'All Roles'}</span> in patch {data?.meta?.patch ?? 'latest'}
                     </span>
                 </div>
                 {data?.meta && (
-                    <span className="text-xs text-white/35 tabular-nums">
+                    <span className="text-xs text-fg/35 tabular-nums">
                         {num(data.meta.totalMatches)} matches
                     </span>
                 )}
@@ -167,7 +168,7 @@ function TierCards({ params, set }) {
                         : (
                             <div className={`grid gap-3 md:grid-cols-3 ${loading ? 'opacity-60' : ''}`}>
                                 {grouped.map((group) => (
-                                    <div key={group.key} className="flex flex-col rounded-xl border border-white/[0.08] bg-white/[0.02] p-2.5 backdrop-blur-sm">
+                                    <div key={group.key} className="flex flex-col rounded-xl border border-fg/[0.08] bg-fg/[0.02] p-2.5 backdrop-blur-sm">
                                         {/* Tier badge header */}
                                         <div className="mb-2 flex items-center justify-center">
                                             <span className="rounded-md border px-3 py-0.5 text-xs font-bold tracking-wider"
@@ -178,23 +179,23 @@ function TierCards({ params, set }) {
 
                                         {/* Champions 3x4 grid */}
                                         {group.items.length === 0 ? (
-                                            <p className="py-6 text-center text-xs text-white/30">No champions in this tier</p>
+                                            <p className="py-6 text-center text-xs text-fg/30">No champions in this tier</p>
                                         ) : (
                                             <div className="grid grid-cols-3 gap-1.5">
                                                 {group.items.map((r) => (
                                                     <Link key={`${r.championKey}-${r.role}`}
                                                           href={`/champions/${r.championId}?tier=${f.tier}&role=${r.role}`}
                                                           className="group rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
-                                                        <div className="flex flex-col items-center gap-1 rounded-lg border border-white/[0.05] bg-white/[0.02] p-1.5 text-center transition hover:border-white/[0.15] hover:bg-white/[0.06] group-hover:-translate-y-0.5">
+                                                        <div className="flex flex-col items-center gap-1 rounded-lg border border-fg/[0.05] bg-fg/[0.02] p-1.5 text-center transition hover:border-fg/[0.15] hover:bg-fg/[0.06] group-hover:-translate-y-0.5">
                                                             <div className="relative">
                                                                 <Tile label={r.name} src={r.iconUrl} className="h-10 w-10 !rounded-lg" />
-                                                                <span className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded border border-white/10 bg-ink/90">
+                                                                <span className="absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded border border-fg/10 bg-ink/90">
                                                                     <RoleIcon role={r.role} className="h-2.5 w-2.5" />
                                                                 </span>
                                                             </div>
                                                             <p className="w-full truncate text-[11px] font-semibold leading-tight">{r.name}</p>
                                                             <p className={`text-[10px] font-bold tabular-nums ${wrColor(r.winRate)}`}>{pct(r.winRate)} WR</p>
-                                                            <p className="text-[9px] text-white/35 tabular-nums">{num(r.games)} games</p>
+                                                            <p className="text-[9px] text-fg/35 tabular-nums">{num(r.games)} games</p>
                                                         </div>
                                                     </Link>
                                                 ))}
@@ -222,8 +223,8 @@ function Table({ params, set }) {
     const { data, error, loading, retry } = useRequest(() => getTierList(f), [JSON.stringify(f)]);
 
     const minors = [...new Set((patches.data?.data ?? []).map((p) => p.version.split('.').slice(0, 2).join('.')))];
-    const rawRows = data?.data ?? [];
-    const rows = useMemo(() => rawRows.filter((r) => r.games >= 10 && r.winRate >= 0.43), [rawRows]);
+    // The table shows every row the backend returns (it already applies minGames); only Tier Cards hide weak picks.
+    const rows = useMemo(() => data?.data ?? [], [data]);
     const tiers = useMemo(() => {
         const m = new Map();
         [...rows].sort((a, b) => b.score - a.score).forEach((r, i, arr) => m.set(`${r.championKey}-${r.role}`, tierOf(i, arr.length)));
@@ -234,7 +235,7 @@ function Table({ params, set }) {
     const Th = ({ id, children }) => (
         <th className="px-3 py-2 text-right font-semibold">
             <button onClick={() => set({ sort: id === 'score' ? null : id })} aria-label={`Sort by ${children}`}
-                    className={`inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-white ${f.sort === id ? 'text-accent' : ''}`}>
+                    className={`inline-flex items-center gap-1 uppercase tracking-wider transition hover:text-fg ${f.sort === id ? 'text-accent' : ''}`}>
                 {children} {f.sort === id && <ArrowDown size={12} />}
             </button>
         </th>
@@ -248,20 +249,20 @@ function Table({ params, set }) {
                 <Select label="Queue" value={f.queue} onChange={(v) => set({ queue: v === DEFAULTS.queue ? null : v })} options={QUEUES.map((x) => [x, QUEUE_LABEL[x]])} />
                 <Select label="Patch" value={f.patch} onChange={(v) => set({ patch: v === 'latest' ? null : v })} options={[['latest', 'Latest'], ...minors.map((m) => [m, m])]} />
                 <Select label="Min games" value={String(f.minGames)} onChange={(v) => set({ minGames: v === '10' ? null : v })} options={['10', '25', '50', '100', '200'].map((x) => [x, x])} />
-                {data?.meta && <span className="ml-auto pb-2 text-sm text-white/40 tabular-nums">Patch {data.meta.patch ?? '–'} · {num(data.meta.totalMatches)} matches</span>}
+                {data?.meta && <span className="ml-auto pb-2 text-sm text-fg/40 tabular-nums">Patch {data.meta.patch ?? '–'} · {num(data.meta.totalMatches)} matches</span>}
             </div>
             {error ? <ErrorState error={error} onRetry={retry} />
                 : loading && !data ? <div className="skeleton h-96" />
                     : rows.length === 0 ? <EmptyState>No ranked matches for these filters yet. Try “All ranks” or a lower minimum.</EmptyState> : (
                         <Glass className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
                             <table className="w-full min-w-[720px] text-sm tabular-nums">
-                                <thead className="border-b border-white/[0.07] text-[11px] text-white/40">
+                                <thead className="border-b border-fg/[0.07] text-[11px] text-fg/40">
                                 <tr>
                                     <th className="px-3 py-2 text-left font-semibold uppercase tracking-wider">#</th>
                                     <th className="px-3 py-2 text-left font-semibold uppercase tracking-wider">Champion</th>
                                     <th className="px-3 py-2 text-left font-semibold uppercase tracking-wider">Role</th>
                                     <th className="px-3 py-2 text-center font-semibold uppercase tracking-wider">
-                                        <button onClick={() => set({ sort: null })} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-white ${f.sort === 'score' ? 'text-accent' : ''}`}>
+                                        <button onClick={() => set({ sort: null })} className={`inline-flex items-center gap-1 uppercase tracking-wider hover:text-fg ${f.sort === 'score' ? 'text-accent' : ''}`}>
                                             Tier {f.sort === 'score' && <ArrowDown size={12} />}
                                         </button>
                                     </th>
@@ -272,21 +273,21 @@ function Table({ params, set }) {
                                 {rows.map((r) => {
                                     const t = tiers.get(`${r.championKey}-${r.role}`);
                                     return (
-                                        <tr key={`${r.championKey}-${r.role}`} className="border-b border-white/[0.04] transition hover:bg-white/[0.04]">
-                                            <td className="px-3 py-2 text-white/40">{r.rank}</td>
+                                        <tr key={`${r.championKey}-${r.role}`} className="border-b border-fg/[0.04] transition hover:bg-fg/[0.04]">
+                                            <td className="px-3 py-2 text-fg/40">{r.rank}</td>
                                             <td className="px-3 py-2">
                                                 <Link href={`/champions/${r.championId}?${new URLSearchParams([...keep, ['role', r.role]])}`} className="flex items-center gap-3 font-medium hover:text-accent">
                                                     <Tile label={r.name} src={r.iconUrl} className="h-8 w-8" /> {r.name}
                                                 </Link>
                                             </td>
-                                            <td className="px-3 py-2 text-white/60">{ROLE_LABEL[r.role]}</td>
+                                            <td className="px-3 py-2 text-fg/60">{ROLE_LABEL[r.role]}</td>
                                             <td className="px-3 py-2 text-center">
-                                                <span className="inline-grid h-6 w-6 place-items-center rounded-md text-xs font-bold" style={{ color: TIER_STYLE[t], background: `${TIER_STYLE[t]}22` }}>{t}</span>
+                                                <span className="inline-grid h-6 w-6 place-items-center rounded-md text-xs font-bold" style={{ color: TIER_STYLE[t], background: tint(TIER_STYLE[t], 13) }}>{t}</span>
                                             </td>
                                             <td className={`px-3 py-2 text-right font-medium ${wrColor(r.winRate)}`}>{pct(r.winRate)}</td>
                                             <td className="px-3 py-2 text-right">{pct(r.pickRate)}</td>
                                             <td className="px-3 py-2 text-right">{pct(r.banRate)}</td>
-                                            <td className="px-3 py-2 text-right text-white/60">{num(r.games)}</td>
+                                            <td className="px-3 py-2 text-right text-fg/60">{num(r.games)}</td>
                                         </tr>
                                     );
                                 })}
@@ -308,13 +309,13 @@ export default function Champions() {
     return (
         <div className="mx-auto max-w-7xl px-4 py-8">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
-                <h1 className="font-display text-5xl font-bold tracking-tighter drop-shadow-[0_6px_28px_rgba(94,225,255,.3)] sm:text-6xl">
+                <h1 className="font-display text-5xl font-bold tracking-tighter drop-shadow-[0_6px_28px_color-mix(in_oklab,var(--color-accent)_30%,transparent)] sm:text-6xl">
                     <span className="text-shine">Champ</span><span className="text-accent-shine">ions.</span>
                 </h1>
-                <div role="tablist" className="flex gap-0.5 rounded-xl border border-white/[0.06] bg-white/[0.03] p-1">
+                <div role="tablist" className="flex gap-0.5 rounded-xl border border-fg/[0.06] bg-fg/[0.03] p-1">
                     {[['grid', 'Champions', LayoutGrid], ['tier-cards', 'Tier List', Layers], ['tier-list', 'Table', ListOrdered]].map(([id, l, Icon]) => (
                         <button key={id} role="tab" aria-selected={view === id} onClick={() => switchView(id)}
-                                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${view === id ? 'bg-white/[0.1] text-white' : 'text-white/55 hover:text-white'}`}>
+                                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition ${view === id ? 'bg-fg/[0.1] text-fg' : 'text-fg/55 hover:text-fg'}`}>
                             <Icon size={15} className={view === id ? 'text-accent' : ''} aria-hidden /> {l}
                         </button>
                     ))}

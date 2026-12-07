@@ -51,7 +51,8 @@ public class AuthService {
         String mail = normalizeEmail(email);
         if (name.isEmpty() || name.length() > 32) throw AppException.invalid("username", "Required, at most 32 characters");
         if (!EMAIL.matcher(mail).matches() || mail.length() > 254) throw AppException.invalid("email", "Not a valid email");
-        if (password == null || password.length() < 6 || password.length() > 72) {
+        // BCrypt only uses the first 72 bytes (and newer Spring rejects longer input), so count bytes, not characters.
+        if (password == null || password.length() < 6 || password.getBytes(StandardCharsets.UTF_8).length > 72) {
             throw AppException.invalid("password", "Must be 6 to 72 characters");
         }
         String reg = trim(region).isEmpty() ? "EUW" : trim(region);
@@ -94,31 +95,47 @@ public class AuthService {
 
     public Map<String, Object> verifyEmail(String email, String code) {
         Map<String, Object> u = findByEmail(normalizeEmail(email));
-        if (u == null) throw AppException.notFound(ErrorCode.NOT_FOUND, "No account with this email.");
+        // Same answer as a wrong code, so this endpoint does not tell which emails have an account.
+        if (u == null) throw new AppException(400, ErrorCode.INVALID_CODE, "The code is not correct.");
         if (Db.b(u, "email_verified")) throw AppException.invalidMessage("This email is already verified. Please log in.");
         String expected = Db.s(u, "verification_code");
         Object expires = u.get("verification_expires_at");
         if (expected == null || expires == null || Instant.now().isAfter((Instant) expires)) {
             throw new AppException(400, ErrorCode.CODE_EXPIRED, "The code has expired. Request a new one.");
         }
+        // Count the attempt in the database before comparing, atomically: parallel guesses cannot all read "0 attempts".
+        Map<String, Object> counted = db.one("UPDATE users SET verification_attempts = verification_attempts + 1 "
+                + "WHERE id = ? AND verification_code IS NOT NULL RETURNING verification_attempts", u.get("id"));
+        if (counted == null || Db.i(counted, "verification_attempts") > MAX_CODE_ATTEMPTS) {
+            dropCode(u);
+            throw new AppException(400, ErrorCode.CODE_EXPIRED, "Too many wrong codes. Request a new one.");
+        }
         if (!sameCode(expected, trim(code))) {
-            int attempts = Db.i(u, "verification_attempts") + 1;
-            if (attempts >= MAX_CODE_ATTEMPTS) {
-                db.update("UPDATE users SET verification_code = NULL, verification_expires_at = NULL, "
-                        + "verification_attempts = 0 WHERE id = ?", u.get("id"));
+            if (Db.i(counted, "verification_attempts") >= MAX_CODE_ATTEMPTS) {
+                dropCode(u);
                 throw new AppException(400, ErrorCode.CODE_EXPIRED, "Too many wrong codes. Request a new one.");
             }
-            db.update("UPDATE users SET verification_attempts = ? WHERE id = ?", attempts, u.get("id"));
             throw new AppException(400, ErrorCode.INVALID_CODE, "The code is not correct.");
         }
-        db.update("UPDATE users SET email_verified = true, verification_code = NULL, verification_expires_at = NULL, "
-                + "verification_attempts = 0, updated_at = now() WHERE id = ?", u.get("id"));
+        // Only the request that still finds this exact code verifies the account (a parallel one sees it gone).
+        if (db.update("UPDATE users SET email_verified = true, verification_code = NULL, verification_expires_at = NULL, "
+                + "verification_attempts = 0, updated_at = now() WHERE id = ? AND verification_code = ?",
+                u.get("id"), expected) == 0) {
+            throw new AppException(400, ErrorCode.CODE_EXPIRED, "The code has expired. Request a new one.");
+        }
         return session(findByEmail(Db.s(u, "email")));
     }
 
+    private void dropCode(Map<String, Object> u) {
+        db.update("UPDATE users SET verification_code = NULL, verification_expires_at = NULL, "
+                + "verification_attempts = 0 WHERE id = ?", u.get("id"));
+    }
+
     public Map<String, Object> resendCode(String email) {
-        Map<String, Object> u = findByEmail(normalizeEmail(email));
-        if (u == null) throw AppException.notFound(ErrorCode.NOT_FOUND, "No account with this email.");
+        String mail = normalizeEmail(email);
+        Map<String, Object> u = findByEmail(mail);
+        // Unknown email: answer like a sent code, so this endpoint does not tell which emails have an account.
+        if (u == null) return obj("status", "CODE_SENT", "email", mail);
         if (Db.b(u, "email_verified")) throw AppException.invalidMessage("This email is already verified. Please log in.");
         long wait = resendWait(u);
         if (wait > 0) throw resendTooSoon(wait);
@@ -161,6 +178,17 @@ public class AuthService {
                         + "WHERE s.token_hash = ? AND s.expires_at > now()", sha256(token));
         if (u == null) throw new AppException(401, ErrorCode.UNAUTHORIZED, "Not logged in or the session has expired.");
         return userJson(u);
+    }
+
+    /** Links (or, with an empty riotId, unlinks) a Riot ID on the logged-in account. Answers the updated user. */
+    public Map<String, Object> linkRiotAccount(String authorization, String riotId, String region) {
+        Map<String, Object> user = me(authorization);
+        String riot = trim(riotId);
+        String reg = trim(region).isEmpty() ? "EUW" : trim(region);
+        if (riot.length() > 30 || reg.length() > 10) throw AppException.invalid("riotId", "Too long");
+        db.update("UPDATE users SET linked_riot_id = ?, linked_region = ?, updated_at = now() WHERE id = ?::uuid",
+                riot.isEmpty() ? null : riot, riot.isEmpty() ? null : reg, user.get("id"));
+        return me(authorization);
     }
 
     // ---------- helpers ----------

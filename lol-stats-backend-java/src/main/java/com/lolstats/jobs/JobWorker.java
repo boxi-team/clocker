@@ -1,6 +1,7 @@
 package com.lolstats.jobs;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.lolstats.common.AppException;
 import com.lolstats.config.AppProps;
 import com.lolstats.ingest.CrawlService;
 import com.lolstats.ingest.CrawlService.CrawlPayload;
@@ -26,6 +27,7 @@ public class JobWorker implements SmartLifecycle {
     private final AppProps props;
     private final ObjectMapper om;
     private final List<Thread> threads = new ArrayList<>();
+    private final String worker = hostName();
     private volatile boolean running;
 
     public JobWorker(JobService jobs, PlayerService players, CrawlService crawl, LeaderboardService leaderboard,
@@ -41,12 +43,20 @@ public class JobWorker implements SmartLifecycle {
     @Override
     public void start() {
         if (!props.enableWorker()) return;
-        jobs.failInterrupted();
+        jobs.failInterrupted(worker);
         running = true;
         for (int i = 0; i < props.workerConcurrency(); i++) {
             Thread t = new Thread(this::loop, "job-worker-" + i);
             t.start();
             threads.add(t);
+        }
+    }
+
+    private static String hostName() {
+        try {
+            return java.net.InetAddress.getLocalHost().getHostName();
+        } catch (java.net.UnknownHostException e) {
+            return "unknown-host";
         }
     }
 
@@ -72,7 +82,7 @@ public class JobWorker implements SmartLifecycle {
     private void loop() {
         while (running) {
             try {
-                JobRow job = jobs.claim();
+                JobRow job = jobs.claim(worker);
                 if (job != null) work(job);
                 else Thread.sleep(1000);
             } catch (InterruptedException e) {
@@ -94,7 +104,9 @@ public class JobWorker implements SmartLifecycle {
             jobs.succeed(job.id(), run(job, progress));
         } catch (Exception e) {
             log.error("job {} ({}) failed", job.id(), job.type(), e);
-            jobs.fail(job.id(), e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
+            // Job errors are public (GET /v1/jobs/{id}): only our own AppException messages are shown, never internals
+            // such as SQL or network errors (those stay in the log above).
+            jobs.fail(job.id(), e instanceof AppException ae ? ae.getMessage() : "Internal error while running the job");
         }
     }
 

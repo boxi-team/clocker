@@ -53,4 +53,22 @@ class StatsQueriesTest {
 
         assertEquals(1500, stats.totalMatches(f));
     }
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void tierListKeepsLowWinRatesUsesMatchesForPickRateAndIsCached() {
+        Filter f = new Filter("14.23", 420, null, null, null);
+        when(db.one(contains("FROM matches m WHERE"), any(), any())).thenReturn(Map.of("n", 1000));
+        when(db.rows(contains("GROUP BY p.champion_id, p.role"), any(), any())).thenReturn(List.of(
+                Map.of("champion_id", 1, "role", "mid", "games", 100, "wins", 40)));
+        when(db.rows(contains("FROM match_bans"), any(), any())).thenReturn(List.of());
+
+        Map<String, Object> out = stats.tierList(f, 10);
+        List<Map<String, Object>> rows = (List<Map<String, Object>>) out.get("rows");
+        assertEquals(1, rows.size());                          // 40% win rate is still listed
+        assertEquals(0.1, (double) rows.get(0).get("pickRate"), 1e-9); // 100 games / 1000 matches, not / 2000 slots
+
+        stats.tierList(f, 10);
+        verify(db, times(1)).rows(contains("GROUP BY p.champion_id, p.role"), any(), any()); // second call from cache
+    }
 }

@@ -72,4 +72,30 @@ class RateLimitFilterTest {
         assertNotNull(res3.getHeader("Retry-After"));
         assertTrue(res3.getContentAsString().contains("RATE_LIMITED"));
     }
+
+    @Test
+    void authEndpointsHaveTheirOwnLowerLimit() throws ServletException, IOException {
+        AppProps props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120,
+                false, "euw1", 1000, "", false, "euw1", 100);
+        RateLimitFilter f = new RateLimitFilter(props, om);
+        for (int i = 0; i < RateLimitFilter.AUTH_LIMIT; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/v1/auth/login");
+            req.setRemoteAddr("10.0.0.9");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            f.doFilter(req, res, new MockFilterChain());
+            assertEquals(200, res.getStatus());
+        }
+        MockHttpServletRequest login = new MockHttpServletRequest("POST", "/v1/auth/login");
+        login.setRemoteAddr("10.0.0.9");
+        MockHttpServletResponse blocked = new MockHttpServletResponse();
+        f.doFilter(login, blocked, new MockFilterChain());
+        assertEquals(429, blocked.getStatus());
+
+        // the rest of the API is still open for that IP
+        MockHttpServletRequest other = new MockHttpServletRequest("GET", "/v1/champions");
+        other.setRemoteAddr("10.0.0.9");
+        MockHttpServletResponse ok = new MockHttpServletResponse();
+        f.doFilter(other, ok, new MockFilterChain());
+        assertEquals(200, ok.getStatus());
+    }
 }

@@ -78,7 +78,8 @@ public class PlayerService {
                 db.update("INSERT INTO players (puuid, region, game_name, tag_line, summoner_level, profile_icon_id) "
                                 + "VALUES (?,?,?,?,?,?) ON CONFLICT (puuid) DO UPDATE SET region = EXCLUDED.region, "
                                 + "game_name = EXCLUDED.game_name, tag_line = EXCLUDED.tag_line, "
-                                + "summoner_level = EXCLUDED.summoner_level, profile_icon_id = EXCLUDED.profile_icon_id",
+                                + "summoner_level = EXCLUDED.summoner_level, profile_icon_id = EXCLUDED.profile_icon_id, "
+                                + "name_checked_at = now()",
                         puuid, region, account.path("gameName").asText(), account.path("tagLine").asText(),
                         summoner.path("summonerLevel").asInt(), summoner.path("profileIconId").asInt());
                 db.update("DELETE FROM player_ranks WHERE puuid = ?", puuid);

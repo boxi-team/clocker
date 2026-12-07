@@ -76,14 +76,15 @@ class JobServiceTest {
 
     @Test
     void workerMethodsExecuteDbUpdates() throws Exception {
-        service.failInterrupted();
-        verify(db).update(contains("WHERE status = 'running'"));
+        service.failInterrupted("host-a");
+        // only this machine's jobs (or ownerless / stale ones), never every running job of the shared database
+        verify(db).update(contains("WHERE status = 'running' AND (worker = ?"), eq("host-a"));
 
-        when(db.one(contains("FOR UPDATE SKIP LOCKED"))).thenReturn(Map.of(
+        when(db.one(contains("FOR UPDATE SKIP LOCKED"), eq("host-a"))).thenReturn(Map.of(
                 "id", "u1", "type", "crawl", "payload", OM.readTree("{}"), "status", "running",
                 "progress_done", 0, "progress_total", 0, "created_at", Instant.now()));
 
-        JobRow claimed = service.claim();
+        JobRow claimed = service.claim("host-a");
         assertNotNull(claimed);
         assertEquals("u1", claimed.id());
 

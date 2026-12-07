@@ -30,7 +30,7 @@ class MatchControllerTest {
         db = mock(Db.class);
         catalog = mock(Catalog.class);
         ingest = mock(MatchIngestService.class);
-        MatchController controller = new MatchController(db, catalog, ingest);
+        MatchController controller = new MatchController(db, catalog, ingest, new com.lolstats.config.RiotLookupLimit());
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

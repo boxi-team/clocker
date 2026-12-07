@@ -25,7 +25,7 @@ class JobWorkerTest {
         JobWorker worker = new JobWorker(jobs, players, crawl, leaderboard, props, om);
         worker.start();
         assertFalse(worker.isRunning());
-        verify(jobs, never()).failInterrupted();
+        verify(jobs, never()).failInterrupted(anyString());
         worker.stop();
     }
 
@@ -41,7 +41,7 @@ class JobWorkerTest {
         JobWorker worker = new JobWorker(jobs, players, crawl, leaderboard, props, om);
         worker.start();
         assertTrue(worker.isRunning());
-        verify(jobs).failInterrupted();
+        verify(jobs).failInterrupted(anyString());
 
         worker.stop();
         assertFalse(worker.isRunning());

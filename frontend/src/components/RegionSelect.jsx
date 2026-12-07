@@ -95,21 +95,21 @@ export default function RegionSelect({ value, onChange, options, label = 'Region
             <button ref={btn} type="button" aria-haspopup="listbox" aria-expanded={open} aria-label={`${label}: ${value}`}
                     onClick={() => (open ? setOpen(false) : openList())}
                     onKeyDown={(e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openList(); } }}
-                    className={`flex min-w-[92px] items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm font-semibold outline-none transition focus-visible:border-accent/60 ${open ? 'border-accent/40 bg-white/[0.1]' : 'border-white/[0.08] bg-white/[0.06] hover:bg-white/[0.1]'}`}>
+                    className={`flex min-w-[92px] items-center justify-between gap-2 rounded-xl border px-4 py-3 text-sm font-semibold outline-none transition focus-visible:border-accent/60 ${open ? 'border-accent/40 bg-fg/[0.1]' : 'border-fg/[0.08] bg-fg/[0.06] hover:bg-fg/[0.1]'}`}>
                 {value}
-                <ChevronDown size={14} aria-hidden className={`text-white/50 transition-transform duration-200 ${open ? 'rotate-180 text-accent' : ''}`} />
+                <ChevronDown size={14} aria-hidden className={`text-fg/50 transition-transform duration-200 ${open ? 'rotate-180 text-accent' : ''}`} />
             </button>
 
             {open && (
                 <ul ref={list} role="listbox" tabIndex={-1} aria-label={label} aria-activedescendant={`${id}-${active}`}
                     onKeyDown={onListKey}
-                    className="dropdown-in absolute right-0 top-1/2 z-50 w-full -translate-y-1/2 origin-center max-h-60 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] rounded-xl border border-white/[0.1] bg-[#0c0e15]/95 p-1.5 shadow-[0_0_40px_rgba(0,0,0,0.8)] outline-none backdrop-blur-(--glass-blur)">
+                    className="dropdown-in absolute right-0 top-1/2 z-50 w-full -translate-y-1/2 origin-center max-h-60 overflow-y-auto [&::-webkit-scrollbar]:hidden [-ms-overflow-style:none] [scrollbar-width:none] rounded-xl border border-fg/[0.1] bg-ink/95 p-1.5 shadow-[0_0_40px_rgba(0,0,0,0.8)] outline-none backdrop-blur-(--glass-blur)">
                     {options.map((r, i) => {
                         const selected = r === value;
                         return (
                             <li key={r} id={`${id}-${i}`} role="option" aria-selected={selected}
                                 onPointerEnter={() => setActive(i)} onClick={() => pick(r)}
-                                className={`flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${i === active ? 'bg-white/[0.08] text-white' : 'text-white/65'} ${selected ? 'font-semibold text-accent' : 'font-medium'}`}>
+                                className={`flex cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-sm transition-colors ${i === active ? 'bg-fg/[0.08] text-fg' : 'text-fg/65'} ${selected ? 'font-semibold text-accent' : 'font-medium'}`}>
                                 {r}
                                 {selected && <Check size={14} aria-hidden className="text-accent" />}
                             </li>

@@ -55,7 +55,7 @@ export default function SkinCarousel({ skins, champName }) {
 
     const Arrow = ({ d, className = '', modal = false }) => (
         <button onClick={() => go(d)} onPointerDown={(e) => e.stopPropagation()} aria-label={d < 0 ? 'Previous skin' : 'Next skin'}
-                className={`${modal ? 'absolute' : 'absolute z-20'} top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-ink/60 text-white backdrop-blur transition hover:bg-ink/80 focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}>
+                className={`${modal ? 'absolute' : 'absolute z-20'} top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-fg/15 bg-ink/60 text-fg backdrop-blur transition hover:bg-ink/80 focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}>
             {d < 0 ? <ChevronLeft /> : <ChevronRight />}
         </button>
     );
@@ -74,7 +74,7 @@ export default function SkinCarousel({ skins, champName }) {
                         const hidden = a > 1;
                         return (
                             <button key={s.num} tabIndex={a > 1 ? -1 : 0} onClick={() => pick(k, d)} aria-label={s.name} aria-current={d === 0}
-                                    className={`absolute left-1/2 top-1/2 aspect-[1215/717] h-[88%] overflow-hidden rounded-xl border border-white/15 bg-black/40 shadow-2xl outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${d === 0 ? 'cursor-zoom-in' : 'cursor-pointer'}`}
+                                    className={`absolute left-1/2 top-1/2 aspect-[1215/717] h-[88%] overflow-hidden rounded-xl border border-fg/15 bg-black/40 shadow-2xl outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${d === 0 ? 'cursor-zoom-in' : 'cursor-pointer'}`}
                                     style={{
                                         // d<0 (left card): rotateY negative -> its right edge (near the center) comes closer to the eye. d>0 mirrored.
                                         transform: `translate(-50%, -50%) translateX(${c * SPREAD}%) rotateY(${c * ANGLE}deg) scale(${d === 0 ? 1 : SIDE_SCALE})`,
@@ -93,7 +93,7 @@ export default function SkinCarousel({ skins, champName }) {
             </div>
 
             <p className="mt-3 text-center font-display text-lg font-semibold">
-                {label} <span className="ml-2 text-sm font-normal tabular-nums text-white/45">{i + 1} / {n}</span>
+                {label} <span className="ml-2 text-sm font-normal tabular-nums text-fg/45">{i + 1} / {n}</span>
             </p>
 
             {open && (
@@ -101,7 +101,7 @@ export default function SkinCarousel({ skins, champName }) {
                      className="fixed inset-0 z-[60] grid place-items-center bg-black/90 p-4 backdrop-blur-sm">
                     <img src={cur.splashUrl} alt={label} onClick={(e) => e.stopPropagation()} className="max-h-[88vh] max-w-full rounded-xl object-contain shadow-2xl" />
                     <p className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-sm">{label} · {i + 1} / {n}</p>
-                    <button onClick={() => setOpen(false)} aria-label="Close preview" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-white/10 hover:bg-white/20"><X size={20} /></button>
+                    <button onClick={() => setOpen(false)} aria-label="Close preview" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-fg/10 hover:bg-fg/20"><X size={20} /></button>
                     {n > 1 && (
                         <>
                             <span onClick={(e) => e.stopPropagation()}><Arrow d={-1} modal className="left-4" /></span>

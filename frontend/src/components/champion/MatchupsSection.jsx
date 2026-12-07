@@ -5,9 +5,9 @@ import { EmptyState, Label, champImg, pct, num, wrColor } from './common';
 function Row({ m, version, active, onPick }) {
     return (
         <button onClick={() => onPick(active ? null : m.opponentId)} aria-pressed={active}
-                className={`-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition hover:bg-white/[0.05] ${active ? 'bg-accent/10 ring-1 ring-accent/40' : ''}`}>
+                className={`-mx-2 flex w-[calc(100%+1rem)] items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm transition hover:bg-fg/[0.05] ${active ? 'bg-accent/10 ring-1 ring-accent/40' : ''}`}>
             <Tile label={m.opponentId} src={champImg(version, m.opponentId)} className="h-9 w-9" />
-            <span className="flex-1 font-medium">{m.opponentId}<span className="block text-xs font-normal text-white/40">{num(m.games)} games</span></span>
+            <span className="flex-1 font-medium">{m.opponentId}<span className="block text-xs font-normal text-fg/40">{num(m.games)} games</span></span>
             <span className={`font-semibold tabular-nums ${wrColor(m.winRate)}`}>{pct(m.winRate)}</span>
         </button>
     );
@@ -43,7 +43,7 @@ export default function MatchupsSection({ data, version, vs, onPick, name }) {
                     {all && <div className="grid gap-x-8 gap-y-0.5 md:grid-cols-2">{rows.map((m) => <Row key={m.opponentKey} m={m} version={version} active={vs?.toLowerCase() === m.opponentId.toLowerCase()} onPick={onPick} />)}</div>}
                 </Glass>
             )}
-            <p className="text-xs text-white/35">Click an opponent to see the build against them.</p>
+            <p className="text-xs text-fg/35">Click an opponent to see the build against them.</p>
         </div>
     );
 }

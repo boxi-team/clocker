@@ -6,6 +6,7 @@ import com.lolstats.common.Api;
 import com.lolstats.common.AppException;
 import com.lolstats.common.Domain;
 import com.lolstats.common.Q;
+import com.lolstats.config.RiotLookupLimit;
 import com.lolstats.live.LiveGameService;
 import java.util.Map;
 import org.springframework.http.ResponseEntity;
@@ -20,9 +21,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/v1")
 public class LiveController {
     private final LiveGameService live;
+    private final RiotLookupLimit riotLimit;
 
-    public LiveController(LiveGameService live) {
+    public LiveController(LiveGameService live, RiotLookupLimit riotLimit) {
         this.live = live;
+        this.riotLimit = riotLimit;
     }
 
     /** GET /v1/players/{region}/{gameName}/{tagLine}/live - the player's active game, or 404 NOT_IN_GAME. */
@@ -31,7 +34,10 @@ public class LiveController {
                                              @PathVariable String tagLine) {
         Q q = new Q(Map.of("region", region, "gameName", gameName, "tagLine", tagLine));
         String r = q.oneOf("region", Domain.REGIONS, null);
-        return Api.cached(10, ok(live.liveGame(r, q.str("gameName", 16, null), q.str("tagLine", 5, null))));
+        String name = q.str("gameName", 16, null);
+        String tag = q.str("tagLine", 5, null);
+        riotLimit.check(); // every live lookup calls Riot (spectator + ranks)
+        return Api.cached(10, ok(live.liveGame(r, name, tag)));
     }
 
     /** GET /v1/live/featured?region=EUW - featured live games. Accepts "EUW" or "euw1"; default euw1. */

@@ -16,7 +16,7 @@ const cap = (s) => (s ? s[0] + s.slice(1).toLowerCase() : s);
 const inflight = new Map();
 const cache = new Map(); // path -> { at, body }
 const CACHE_TTL_MS = 60_000;
-const CACHEABLE = ['/tier-list', '/leaderboard', '/items', '/runes', '/summoner-spells', '/patches', '/champions'];
+const CACHEABLE = ['/tier-list', '/leaderboard', '/items', '/runes', '/summoner-spells', '/patches', '/champions', '/players/search'];
 const isCacheable = (path) => CACHEABLE.some((p) => path === p || path.startsWith(`${p}?`) || path.startsWith(`${p}/`));
 
 // Sună backend-ul. Întoarce { data, meta } sau aruncă eroare.
@@ -103,6 +103,13 @@ export const champIcon = (nameOrId) => {
     const id = champId(nameOrId);
     return `https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${id}_0.jpg`;
 };
+
+// Rank icons from CommunityDragon (Data Dragon has none). Accepts 'GOLD', 'Gold' or 'Gold IV'.
+const CDRAGON_RANKED = 'https://raw.communitydragon.org/latest/plugins/rcp-fe-lol-static-assets/global/default/images';
+const TIER_KEYS = ['iron', 'bronze', 'silver', 'gold', 'platinum', 'emerald', 'diamond', 'master', 'grandmaster', 'challenger'];
+const tierKey = (t) => { const k = String(t ?? '').trim().split(/\s+/)[0].toLowerCase(); return TIER_KEYS.includes(k) ? k : null; };
+export const rankCrest = (t) => `${CDRAGON_RANKED}/ranked-mini-crests/${tierKey(t) ?? 'unranked'}.svg`;   // small, for lists
+export const rankEmblem = (t) => (tierKey(t) ? `${CDRAGON_RANKED}/ranked-emblem/emblem-${tierKey(t)}.png` : null); // big, 1280x720 with padding
 
 // Top champions of the current meta (Home). Throws when the backend fails, the caller shows the error.
 // One tier-list request feeds both the meta snapshot and "most banned" on Home (the backend query is the slow part).
@@ -327,6 +334,10 @@ export async function getLeaderboard(region, tier = 'challenger', limit = 100) {
     const { data, meta } = await api(`/leaderboard${qs({ region: REGION[region], tier, limit })}`);
     return { meta, rows: data.map(mapLeaderboardRow) };
 }
+
+// Search-as-you-type: up to 5 players already in our database whose name starts with `q`, in one region (UI code 'EUW').
+export const searchPlayers = async (q, region, limit = 5) =>
+    (await api(`/players/search${qs({ region: REGION[region], q, limit })}`)).data;
 
 // Mini leaderboard on Home: top players of Challenger in the selected region.
 export const getTopPlayers = async (region, limit = 10) => (await getLeaderboard(region, 'challenger', limit)).rows;

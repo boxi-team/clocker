@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { Search, Info } from 'lucide-react';
-import { Glass, Tile, TIER_COLOR } from '../components/ui';
+import { Glass, Tile, RankCrest, TIER_COLOR } from '../components/ui';
 import { EmptyState, ErrorState, num, wrColor } from '../components/champion/common';
 import RegionSelect from '../components/RegionSelect';
 import { useRequest } from '../hooks/useRequest';
@@ -12,11 +12,10 @@ const PODIUM = ['text-amber-300', 'text-slate-300', 'text-orange-400'];
 const label = (t) => t[0].toUpperCase() + t.slice(1);
 
 const TierChip = ({ tier, active, onClick }) => {
-    const c = TIER_COLOR[label(tier)] ?? '#fff';
     return (
         <button onClick={onClick} aria-pressed={active}
-                className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${active ? 'border-white/25 bg-white/[0.1] text-white' : 'border-white/10 bg-white/[0.03] text-white/55 hover:text-white'}`}>
-            <span aria-hidden className="h-2 w-2 rounded-full" style={{ background: c, boxShadow: active ? `0 0 10px ${c}` : 'none' }} />
+                className={`flex items-center gap-2 rounded-full border px-3.5 py-1.5 text-sm font-medium transition ${active ? 'border-fg/25 bg-fg/[0.1] text-fg' : 'border-fg/10 bg-fg/[0.03] text-fg/55 hover:text-fg'}`}>
+            <RankCrest tier={tier} className="h-5 w-5" />
             {label(tier)}
         </button>
     );
@@ -26,22 +25,24 @@ function Row({ r, tierLabel, onOpen }) {
     const c = TIER_COLOR[tierLabel] ?? TIER_COLOR[r.tier] ?? '#fff';
     const total = r.wins + r.losses;
     return (
-        <tr className="border-b border-white/[0.04] transition hover:bg-white/[0.04]">
-            <td className={`px-3 py-2 font-display font-bold tabular-nums ${PODIUM[r.rank - 1] ?? 'text-white/40'}`}>{r.rank}</td>
+        <tr className="border-b border-fg/[0.04] transition hover:bg-fg/[0.04]">
+            <td className={`px-3 py-2 font-display font-bold tabular-nums ${PODIUM[r.rank - 1] ?? 'text-fg/40'}`}>{r.rank}</td>
             <td className="px-3 py-2">
                 <button onClick={() => onOpen(r)} className="flex items-center gap-3 text-left font-medium outline-none hover:text-accent focus-visible:text-accent">
                     <Tile label={r.name} src={r.icon} className="h-9 w-9 !rounded-full" />
-                    <span className="truncate">{r.name}<span className="text-white/35">#{r.tag}</span></span>
+                    <span className="truncate">{r.name}<span className="text-fg/35">#{r.tag}</span></span>
                 </button>
             </td>
-            <td className="px-3 py-2 font-semibold" style={{ color: c }}>{tierLabel} {r.div}</td>
+            <td className="px-3 py-2 font-semibold" style={{ color: c }}>
+                <span className="flex items-center gap-1.5"><RankCrest tier={tierLabel} />{tierLabel} {r.div}</span>
+            </td>
             <td className="px-3 py-2 text-right font-semibold tabular-nums text-accent">{num(r.lp)} LP</td>
-            <td className="hidden px-3 py-2 text-right tabular-nums text-white/60 sm:table-cell">
+            <td className="hidden px-3 py-2 text-right tabular-nums text-fg/60 sm:table-cell">
                 <span className="text-win">{r.wins}W</span> · <span className="text-loss">{r.losses}L</span>
             </td>
             <td className="w-40 px-3 py-2">
                 <div className="flex items-center justify-end gap-2">
-                    <div className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-white/[0.08] md:block">
+                    <div className="hidden h-1.5 w-20 overflow-hidden rounded-full bg-fg/[0.08] md:block">
                         <div className="h-full rounded-full bg-gradient-to-r from-accent to-violet" style={{ width: `${total ? (r.wins / total) * 100 : 0}%` }} />
                     </div>
                     <span className={`w-12 text-right font-semibold tabular-nums ${wrColor(r.wr / 100)}`}>{r.wr}%</span>
@@ -76,7 +77,7 @@ export default function Leaderboard({ onSearch }) {
     return (
         <div className="mx-auto max-w-5xl px-4 py-8">
             <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-                <h1 className="font-display text-5xl font-bold tracking-tighter drop-shadow-[0_6px_28px_rgba(94,225,255,.3)] sm:text-6xl">
+                <h1 className="font-display text-5xl font-bold tracking-tighter drop-shadow-[0_6px_28px_color-mix(in_oklab,var(--color-accent)_30%,transparent)] sm:text-6xl">
                     <span className="text-shine">Leader</span><span className="text-accent-shine">boards.</span>
                 </h1>
                 <RegionSelect
@@ -93,20 +94,20 @@ export default function Leaderboard({ onSearch }) {
             </div>
 
             <div className="mb-4 flex flex-wrap items-center gap-3">
-                <label className="flex items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 py-2 transition focus-within:border-accent/50">
-                    <Search size={14} className="text-white/40" aria-hidden />
+                <label className="flex items-center gap-2 rounded-lg border border-fg/[0.08] bg-fg/[0.04] px-3 py-2 transition focus-within:border-accent/50">
+                    <Search size={14} className="text-fg/40" aria-hidden />
                     <span className="sr-only">Filter players</span>
                     <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter by name"
-                           className="w-48 bg-transparent text-sm outline-none placeholder:text-white/35" />
+                           className="w-48 bg-transparent text-sm outline-none placeholder:text-fg/35" />
                 </label>
                 {data && (
-                    <span className="ml-auto text-sm tabular-nums text-white/40">
+                    <span className="ml-auto text-sm tabular-nums text-fg/40">
                         {q ? `${shown.length} of ${rows.length}` : rows.length} players · Top 50 {label(tier)} · {region}
                     </span>
                 )}
             </div>
 
-            <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3.5 py-2.5 text-xs text-white/55 backdrop-blur-sm">
+            <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-fg/[0.08] bg-fg/[0.03] px-3.5 py-2.5 text-xs text-fg/55 backdrop-blur-sm">
                 <Info size={15} className="shrink-0 text-accent/80" aria-hidden />
                 <span>
                     {['challenger', 'grandmaster', 'master'].includes(tier)
@@ -121,7 +122,7 @@ export default function Leaderboard({ onSearch }) {
                         : shown.length === 0 ? <EmptyState>No player matches “{q}”.</EmptyState> : (
                             <Glass className={`overflow-x-auto ${loading ? 'opacity-60' : ''}`}>
                                 <table className="w-full min-w-[560px] text-sm tabular-nums">
-                                    <thead className="border-b border-white/[0.07] text-[11px] uppercase tracking-wider text-white/40">
+                                    <thead className="border-b border-fg/[0.07] text-[11px] uppercase tracking-wider text-fg/40">
                                     <tr>
                                         <th className="px-3 py-2 text-left font-semibold">#</th>
                                         <th className="px-3 py-2 text-left font-semibold">Player</th>
@@ -139,7 +140,7 @@ export default function Leaderboard({ onSearch }) {
                                 </table>
                             </Glass>
                         )}
-            <p className="mt-3 text-xs text-white/35">Click a player to open their profile.</p>
+            <p className="mt-3 text-xs text-fg/35">Click a player to open their profile.</p>
         </div>
     );
 }

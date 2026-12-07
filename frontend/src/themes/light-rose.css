@@ -1,0 +1,23 @@
+/* Light theme "Rose": red + pink. Active when <html data-theme="light-rose"> (navbar button cycles themes).
+   Same variable names as dark.css; only the values change. */
+:root[data-theme="light-rose"] {
+    --color-ink: #fff6f8;           /* page background: pink-tinted white */
+    --color-fg: #2a0a14;            /* text/borders/glass: deep wine instead of pure black */
+    --color-accent: #e11d48;        /* main highlight: red-rose */
+    --color-accent-strong: #f43f5e; /* background light, stronger highlight */
+    --color-violet: #ec4899;        /* secondary highlight: pink */
+    --color-win: #2563eb;           /* stays blue so wins don't read like the red accent */
+    --color-loss: #9f1239;          /* darker crimson, kept apart from the accent */
+    --color-muted: #8a6b75;
+    --color-black: #e9c6d1;         /* bg-black/… wells and modal veils become soft rose, not grey */
+
+    /* Tailwind golds/silver used for S tier, rank text, podium: darker so they read on white */
+    --color-amber-200: #b45309;
+    --color-amber-300: #b45309;
+    --color-amber-400: #a16207;
+    --color-slate-300: #64748b;
+    --glass-fill: 72%;              /* cards are 72% solid background, so the grid behind them stops showing */
+    --logo-stroke: 2;               /* logo line thickness */
+    --logo-line: var(--color-ink);  /* logo lines light, on top of the badge */
+    --logo-badge: var(--color-fg);  /* dark hexagon behind the logo so it reads on white */
+}

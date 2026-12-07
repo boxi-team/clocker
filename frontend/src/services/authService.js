@@ -4,6 +4,7 @@ const API = import.meta.env.VITE_API_URL ?? 'http://localhost:3000';
 const STORAGE_KEY = 'boxi_auth_user';
 const ACTIVE_SUMMONER_KEY = 'boxi_active_summoner';
 const TOKEN_KEY = 'boxi_token';
+const OFFLINE = 'Could not reach the server. Please try again in a moment.';
 
 const parseRiotId = (raw, defaultRegion = 'EUW') => {
     if (!raw) return { name: '', tag: defaultRegion };
@@ -55,77 +56,7 @@ export const authService = {
         window.dispatchEvent(new CustomEvent('boxi_auth_change'));
     },
 
-    // 1. Login with Riot Games Account
-    loginWithRiot({ riotId, region = 'EUW' }) {
-        const { name, tag } = parseRiotId(riotId, region);
-        if (!name) throw new Error('Summoner name is required');
-        const user = {
-            id: `riot_${Date.now()}`,
-            method: 'riot',
-            displayName: name,
-            email: null,
-            avatar: `https://ddragon.leagueoflegends.com/cdn/14.23.1/img/profileicon/29.png`,
-            riotAccount: {
-                name: `${name}#${tag}`,
-                rawName: name,
-                tag,
-                region,
-            },
-            createdAt: new Date().toISOString(),
-        };
-        this.saveUser(user);
-        return user;
-    },
-
-    // 2. Login with Google Account
-    loginWithGoogle({ email, displayName, avatar, riotId = null, region = 'EUW' }) {
-        if (!email) throw new Error('Email is required');
-        let riotAccount = null;
-        if (riotId && riotId.trim()) {
-            const { name, tag } = parseRiotId(riotId, region);
-            riotAccount = {
-                name: `${name}#${tag}`,
-                rawName: name,
-                tag,
-                region,
-            };
-        }
-        const user = {
-            id: `google_${Date.now()}`,
-            method: 'google',
-            displayName: displayName || email.split('@')[0],
-            email,
-            avatar: avatar || `https://api.dicebear.com/7.x/bottts/svg?seed=${encodeURIComponent(email)}`,
-            riotAccount,
-            createdAt: new Date().toISOString(),
-        };
-        this.saveUser(user);
-        return user;
-    },
-
-    // 3. Fara cont (Guest / Link Summoner directly)
-    loginAsGuest({ riotId, region = 'EUW' }) {
-        const { name, tag } = parseRiotId(riotId, region);
-        if (!name) throw new Error('Summoner name is required');
-        const user = {
-            id: `guest_${Date.now()}`,
-            method: 'guest',
-            displayName: name,
-            email: null,
-            avatar: null,
-            riotAccount: {
-                name: `${name}#${tag}`,
-                rawName: name,
-                tag,
-                region,
-            },
-            createdAt: new Date().toISOString(),
-        };
-        this.saveUser(user);
-        return user;
-    },
-
-    // 4. Standard Email/Password Login & Register (Real Backend API calls)
+    // Email/password login & register (backend API calls)
     async loginWithEmail({ email, password }) {
         if (!email || !password) throw new Error('Email and password are required.');
 
@@ -137,7 +68,7 @@ export const authService = {
                 body: JSON.stringify({ email: email.trim(), password }),
             });
         } catch {
-            throw new Error('Could not connect to backend (port 3000). Make sure the backend server is running.');
+            throw new Error(OFFLINE);
         }
 
         const body = await res.json().catch(() => ({}));
@@ -176,7 +107,7 @@ export const authService = {
                 }),
             });
         } catch {
-            throw new Error('Could not connect to backend (port 3000). The endpoint POST /v1/auth/register must be implemented in Java.');
+            throw new Error(OFFLINE);
         }
 
         const body = await res.json().catch(() => ({}));
@@ -202,7 +133,7 @@ export const authService = {
                 body: JSON.stringify({ email: email.trim(), code: String(code).trim() }),
             });
         } catch {
-            throw new Error('Could not connect to backend (port 3000). The endpoint POST /v1/auth/verify-email must be implemented in Java.');
+            throw new Error(OFFLINE);
         }
 
         const body = await res.json().catch(() => ({}));
@@ -227,7 +158,7 @@ export const authService = {
                 body: JSON.stringify({ email: email.trim() }),
             });
         } catch {
-            throw new Error('Could not connect to backend (port 3000). The endpoint POST /v1/auth/resend-code must be implemented in Java.');
+            throw new Error(OFFLINE);
         }
 
         const body = await res.json().catch(() => ({}));
@@ -238,43 +169,27 @@ export const authService = {
         return body.data;
     },
 
-    // Link or Update Riot Account on currently logged-in user
-    linkRiotAccount({ riotId, region = 'EUW' }) {
-        const { name, tag } = parseRiotId(riotId, region);
+    // Link or change the Riot ID of the logged-in user. Saved on the server, so it follows the account to other devices.
+    async linkRiotAccount({ riotId, region = 'EUW' }) {
+        const { name } = parseRiotId(riotId, region);
         if (!name) throw new Error('Summoner name is required');
-        const current = this.getUser();
-        const riotAccount = {
-            name: `${name}#${tag}`,
-            rawName: name,
-            tag,
-            region,
-        };
-        if (current) {
-            const updated = {
-                ...current,
-                riotAccount,
-            };
-            this.saveUser(updated);
-            return updated;
-        } else {
-            return this.loginAsGuest({ riotId, region });
+        const token = localStorage.getItem(TOKEN_KEY);
+        if (!token || !this.getUser()) throw new Error('Please log in first.');
+        let res;
+        try {
+            res = await fetch(`${API}/v1/auth/riot-account`, {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+                body: JSON.stringify({ riotId: riotId.trim(), region }),
+            });
+        } catch {
+            throw new Error(OFFLINE);
         }
-    },
-
-    unlinkRiotAccount() {
-        const current = this.getUser();
-        if (current) {
-            if (current.method === 'guest') {
-                this.logout();
-                return null;
-            }
-            const updated = { ...current, riotAccount: null };
-            this.saveUser(updated);
-            localStorage.removeItem(ACTIVE_SUMMONER_KEY);
-            return updated;
-        }
-        localStorage.removeItem(ACTIVE_SUMMONER_KEY);
-        return null;
+        const body = await res.json().catch(() => ({}));
+        if (res.status === 401) { this.logout(); throw new Error('Your session expired. Please log in again.'); }
+        if (!res.ok) throw new Error(body.error?.message || 'Could not link the Riot account.');
+        this.saveUser(body.data);
+        return body.data;
     },
 
     // Drops a stored email login whose backend session expired or was revoked. Network errors keep the user.
@@ -298,25 +213,5 @@ export const authService = {
         localStorage.removeItem(STORAGE_KEY);
         localStorage.removeItem(ACTIVE_SUMMONER_KEY);
         window.dispatchEvent(new CustomEvent('boxi_auth_change', { detail: null }));
-    },
-
-    // Internal helpers for demo / local storage users
-    _getRegisteredUsers() {
-        try {
-            return JSON.parse(localStorage.getItem('boxi_registered_users') || '[]');
-        } catch {
-            return [];
-        }
-    },
-
-    _saveRegisteredUser(userWithPassword) {
-        try {
-            const users = this._getRegisteredUsers();
-            const filtered = users.filter((u) => u.email.toLowerCase() !== userWithPassword.email.toLowerCase());
-            filtered.push(userWithPassword);
-            localStorage.setItem('boxi_registered_users', JSON.stringify(filtered));
-        } catch {
-            // ignore
-        }
     },
 };

@@ -19,27 +19,6 @@ export function useAuth() {
         };
     }, []);
 
-    const loginWithRiot = useCallback((params) => {
-        const u = authService.loginWithRiot(params);
-        setUser(u);
-        setActiveSummoner(u.riotAccount);
-        return u;
-    }, []);
-
-    const loginWithGoogle = useCallback((params) => {
-        const u = authService.loginWithGoogle(params);
-        setUser(u);
-        setActiveSummoner(u.riotAccount);
-        return u;
-    }, []);
-
-    const loginAsGuest = useCallback((params) => {
-        const u = authService.loginAsGuest(params);
-        setUser(u);
-        setActiveSummoner(u.riotAccount);
-        return u;
-    }, []);
-
     // Returns { status, user }. State is set only after a successful login.
     const loginWithEmail = useCallback(async (params) => {
         const res = await authService.loginWithEmail(params);
@@ -66,17 +45,10 @@ export function useAuth() {
         return await authService.resendVerificationEmail(params);
     }, []);
 
-    const linkRiotAccount = useCallback((params) => {
-        const u = authService.linkRiotAccount(params);
+    const linkRiotAccount = useCallback(async (params) => {
+        const u = await authService.linkRiotAccount(params);
         setUser(u);
         setActiveSummoner(u.riotAccount);
-        return u;
-    }, []);
-
-    const unlinkRiotAccount = useCallback(() => {
-        const u = authService.unlinkRiotAccount();
-        setUser(u);
-        setActiveSummoner(null);
         return u;
     }, []);
 
@@ -90,17 +62,12 @@ export function useAuth() {
         user,
         activeSummoner,
         isAuthenticated: !!user,
-        isGuest: user?.method === 'guest',
         hasLinkedRiot: !!user?.riotAccount,
-        loginWithRiot,
-        loginWithGoogle,
-        loginAsGuest,
         loginWithEmail,
         registerWithEmail,
         verifyEmailAndLogin,
         resendVerificationEmail,
         linkRiotAccount,
-        unlinkRiotAccount,
         logout,
     };
 }

@@ -10,4 +10,6 @@ public record MailProps(
         @DefaultValue("587") int port,
         @DefaultValue("") String user,
         @DefaultValue("") String password,
-        @DefaultValue("") String from) {}
+        @DefaultValue("") String from,
+        // true in production: without MAIL_HOST the app refuses to start instead of silently logging the codes.
+        @DefaultValue("false") boolean required) {}

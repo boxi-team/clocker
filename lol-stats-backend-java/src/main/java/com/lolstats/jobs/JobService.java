@@ -53,17 +53,22 @@ public class JobService {
     }
 
     // ---------- worker side ----------
-    void failInterrupted() {
-        // Jobs left running by a crashed process can never finish.
+    /**
+     * Jobs left running by a crashed process can never finish. Only this machine's jobs are failed, because
+     * other teammates' backends share the database; jobs of any machine running for over 12 hours count as lost.
+     * shortcut: the worker is the host name, so two backends on one machine still fail each other's jobs on restart.
+     */
+    void failInterrupted(String worker) {
         db.update("UPDATE jobs SET status = 'failed', error = 'interrupted by restart', finished_at = now() "
-                + "WHERE status = 'running'");
+                + "WHERE status = 'running' AND (worker = ? OR worker IS NULL OR started_at < now() - interval '12 hours')",
+                worker);
     }
 
-    JobRow claim() {
+    JobRow claim(String worker) {
         Map<String, Object> r = db.one(
-                "UPDATE jobs SET status = 'running', started_at = now() "
+                "UPDATE jobs SET status = 'running', started_at = now(), worker = ? "
                         + "WHERE id = (SELECT id FROM jobs WHERE status = 'queued' "
-                        + "ORDER BY priority DESC, created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *");
+                        + "ORDER BY priority DESC, created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *", worker);
         return r == null ? null : JobRow.from(r);
     }
 
