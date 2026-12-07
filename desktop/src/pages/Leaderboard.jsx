@@ -3,9 +3,9 @@ import { Search, Info } from 'lucide-react';
 import { Glass, Tile, RankCrest, TIER_COLOR } from '../components/ui';
 import { EmptyState, ErrorState, num, wrColor } from '../components/champion/common';
 import RegionSelect from '../components/RegionSelect';
-import { useRequest } from '../hooks/useRequest';
+import { useQuery } from '../hooks/useRequest';
+import { Q } from '../lib/queries';
 import { useSearchParams } from '../hooks/useUrl';
-import { getLeaderboard } from '../services/riotService';
 import { LEADERBOARD_TIERS, LEADERBOARD_REGIONS, LEADERBOARD_DEFAULTS } from '../lib/constants';
 
 const PODIUM = ['text-amber-300', 'text-slate-300', 'text-orange-400'];
@@ -59,10 +59,7 @@ export default function Leaderboard({ onSearch }) {
     const region = LEADERBOARD_REGIONS.includes(params.get('region')) ? params.get('region') : LEADERBOARD_DEFAULTS.region;
     const tier = LEADERBOARD_TIERS.includes(params.get('tier')) ? params.get('tier') : LEADERBOARD_DEFAULTS.tier;
 
-    const { data, error, loading, retry } = useRequest(
-        () => getLeaderboard(region, tier, LEADERBOARD_DEFAULTS.limit),
-        [region, tier],
-    );
+    const { data, error, loading, retry } = useQuery(Q.leaderboard(region, tier, LEADERBOARD_DEFAULTS.limit));
 
     const rows = data?.rows ?? [];
     const shown = useMemo(() => {

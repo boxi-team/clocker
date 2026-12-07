@@ -5,7 +5,7 @@ import BuildSection from '../components/champion/BuildSection';
 import MatchupsSection from '../components/champion/MatchupsSection';
 import AbilitiesSection from '../components/champion/AbilitiesSection';
 import StatsSection from '../components/champion/StatsSection';
-import SkinCarousel from '../components/champion/SkinCarousel';
+import SkinAccordion from '../components/champion/skins/SkinAccordion';
 import { ErrorState, LowSample, SectionTitle, Select, pct, num, wrColor } from '../components/champion/common';
 import { useRequest } from '../hooks/useRequest';
 import { useSearchParams } from '../hooks/useUrl';
@@ -126,7 +126,7 @@ export default function ChampionDetail({ id }) {
 
                 <section>
                     <SectionTitle id="skins">Skins</SectionTitle>
-                    <SkinCarousel skins={c.skins} champName={c.name} />
+                    <SkinAccordion skins={c.skins} champName={c.name} />
                 </section>
             </div>
         </div>

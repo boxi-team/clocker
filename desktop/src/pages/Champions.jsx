@@ -4,9 +4,9 @@ import { Glass, Tile } from '../components/ui';
 import Link from '../components/Link';
 import RoleIcon from '../components/RoleIcon';
 import { EmptyState, ErrorState, Select, pct, num, wrColor } from '../components/champion/common';
-import { useRequest } from '../hooks/useRequest';
+import { useQuery } from '../hooks/useRequest';
+import { Q } from '../lib/queries';
 import { useSearchParams } from '../hooks/useUrl';
-import { getChampions, getTierList, getPatches } from '../services/riotService';
 import { TIERS, ROLES, QUEUES, TAGS, DEFAULTS, ROLE_LABEL, QUEUE_LABEL, tierLabel } from '../lib/constants';
 
 const Chip = ({ active, onClick, children }) => (
@@ -17,7 +17,7 @@ const Chip = ({ active, onClick, children }) => (
 );
 
 function Grid({ params, set }) {
-    const { data, error, loading, retry } = useRequest(() => getChampions(), []);
+    const { data, error, loading, retry } = useQuery(Q.champions());
     const q = params.get('q') ?? '';
     const tag = params.get('tag') ?? '';
     const list = useMemo(() => (data?.data ?? []).filter((c) =>
@@ -112,8 +112,8 @@ function TierCards({ params, set }) {
         minGames: Math.max(10, minGamesParam), // enforce at least 10 games
         limit: 500,
     };
-    const patches = useRequest(() => getPatches().catch(() => ({ data: [] })), []);
-    const { data, error, loading, retry } = useRequest(() => getTierList(f), [JSON.stringify(f)]);
+    const patches = useQuery(Q.patches());
+    const { data, error, loading, retry } = useQuery(Q.tierList(f));
 
     const minors = [...new Set((patches.data?.data ?? []).map((p) => p.version.split('.').slice(0, 2).join('.')))];
     const rawRows = data?.data ?? [];
@@ -219,8 +219,8 @@ function Table({ params, set }) {
         patch: params.get('patch') || DEFAULTS.patch, role: params.get('role') || undefined,
         sort: params.get('sort') || 'score', minGames: params.get('minGames') || 10, limit: 500,
     };
-    const patches = useRequest(() => getPatches().catch(() => ({ data: [] })), []);
-    const { data, error, loading, retry } = useRequest(() => getTierList(f), [JSON.stringify(f)]);
+    const patches = useQuery(Q.patches());
+    const { data, error, loading, retry } = useQuery(Q.tierList(f));
 
     const minors = [...new Set((patches.data?.data ?? []).map((p) => p.version.split('.').slice(0, 2).join('.')))];
     // The table shows every row the backend returns (it already applies minGames); only Tier Cards hide weak picks.

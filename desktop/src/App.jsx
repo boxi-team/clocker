@@ -15,6 +15,7 @@ import LiveGame from './pages/LiveGame';
 import { useLocation, navigate } from './hooks/useUrl';
 import { Glass } from './components/ui';
 import { useAuth } from './hooks/useAuth';
+import { prefetchPages } from './lib/prefetch';
 
 export default function App() {
     const [localPage, setPage] = useState('home');
@@ -51,6 +52,9 @@ export default function App() {
     const isOwnProfile = !searchedSummoner || (activeSummoner && (activeSummoner.name === searchedSummoner.name || activeSummoner.rawName === searchedSummoner.name));
 
     useEffect(() => { window.scrollTo(0, 0); }, [page, seg[1]]);
+
+    // While you're on one page, the others load in the background (lib/prefetch.js), so opening them is instant
+    useEffect(() => { prefetchPages(activeSummoner); }, [activeSummoner?.name, activeSummoner?.region]);
 
     return (
         <div className="relative flex min-h-screen flex-col overflow-x-clip bg-ink pl-24 pt-(--titlebar-h) font-sans text-fg antialiased">

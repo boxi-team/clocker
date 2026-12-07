@@ -7,7 +7,8 @@ import RegionSelect from '../components/RegionSelect';
 import { Label, ErrorState, pct, num, wrColor } from '../components/champion/common';
 import { useRequest } from '../hooks/useRequest';
 import { useAuth } from '../hooks/useAuth';
-import { getSummoner, getMatchHistory, getMatchesStatus, refreshPlayer, loadOlderMatches } from '../services/riotService';
+import { Q } from '../lib/queries';
+import { getMatchHistory, getMatchesStatus, refreshPlayer, loadOlderMatches } from '../services/riotService';
 import { ROLE_LABEL, SEARCH_REGIONS } from '../lib/constants';
 
 const REGION_LIST = Object.keys(SEARCH_REGIONS);
@@ -229,7 +230,8 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
     const [linkRegion, setLinkRegion] = useState(summoner.region || 'EUW');
     const [linkError, setLinkError] = useState('');
 
-    const profile = useRequest(() => getSummoner(summoner.name, summoner.region), [summoner.name, summoner.region, version]);
+    const [profileKey, profileFetch] = Q.summoner(summoner.name, summoner.region);   // kept for the session, refreshed in the background
+    const profile = useRequest(profileFetch, [version], profileKey);
     const last = useRef(null);
     if (profile.data) last.current = profile.data;
     const p = profile.data ?? last.current;
@@ -261,7 +263,8 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
     const [moreError, setMoreError] = useState('');
     const pickQueue = (q) => { setQueueFilter(q); setLimit(PAGE); setNoMore(false); setMoreError(''); };
 
-    const matches = useRequest(() => (p?.puuid ? getMatchHistory(p.puuid, queueFilter, limit) : []), [p?.puuid, version, partial, queueFilter, limit]);
+    const matches = useRequest(() => (p?.puuid ? getMatchHistory(p.puuid, queueFilter, limit) : []), [version, partial],
+        p?.puuid ? Q.matches(p.puuid, queueFilter, limit)[0] : null);
 
     const onLoadMore = async () => {
         const want = limit + PAGE;

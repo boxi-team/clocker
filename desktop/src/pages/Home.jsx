@@ -6,9 +6,11 @@ import RoleIcon from '../components/RoleIcon';
 import { Glass, Tile } from '../components/ui';
 import { EmptyState, ErrorState, pct } from '../components/champion/common';
 import { SEARCH_REGIONS, LEADERBOARD_REGIONS } from '../lib/constants';
-import { getMetaSnapshot, getMostBanned, getTopPlayers, getSummoner, getMatchHistory, META_MIN_GAMES } from '../services/riotService';
-import { useAsync } from '../hooks/useAsync';
-import { useRequest } from '../hooks/useRequest';
+import { META_MIN_GAMES } from '../services/riotService';
+import { useQuery } from '../hooks/useRequest';
+import { Q } from '../lib/queries';
+
+const NONE = ['none', () => null];   // no request (no player saved)
 import Stage from '../components/Stage';
 import SearchSuggest from '../components/SearchSuggest';
 
@@ -177,7 +179,7 @@ const PODIUM = ['text-amber-300', 'text-slate-300', 'text-orange-400'];
 
 // Real data: top 10 Challenger of the selected region (same endpoint as the Leaderboard page).
 function PlayersPanel({ region, onSearch }) {
-    const players = useRequest(() => getTopPlayers(region, 10), [region]);
+    const players = useQuery(Q.topPlayers(region));
     return (
         <Panel title={`Top 10 · ${region}`} icon={Trophy} linkLabel="See the full leaderboard" href={LEADERBOARD_REGIONS.includes(region) ? `/leaderboard?region=${region}` : '/leaderboard'}>
             <PanelState req={players} n={10} empty="No ranked players found yet.">
@@ -259,8 +261,8 @@ export default function Home({ onSearch, summoner }) {
     const [region, setRegion] = useState(summoner?.region || 'EUW');
 
     // Real data (no mock): one request each, shared by the sections that need it.
-    const meta = useRequest(getMetaSnapshot, []);
-    const banned = useRequest(() => getMostBanned(8).catch(() => []), []);
+    const meta = useQuery(Q.meta());
+    const banned = useQuery(Q.banned());
 
     // 1. Decidem ce afișăm DIRECT CÂND SE ÎNCARCĂ PAGINA (synchronous state), nu în useEffect
     const [choice] = useState(() => {
@@ -284,19 +286,13 @@ export default function Home({ onSearch, summoner }) {
     const phraseIdx = choice.idx || 0;
 
     // { failed: true } when the profile could not load, so the "Diff" title does not wait forever.
-    const p = useAsync(
-        () => summoner ? getSummoner(summoner.name, summoner.region).catch(() => ({ failed: true })) : Promise.resolve(null),
-        [summoner?.name, summoner?.region]
-    );
+    // Both are kept for the session (useQuery), so coming back to Home doesn't wait for them again.
+    const prof = useQuery(summoner ? Q.summoner(summoner.name, summoner.region) : NONE);
+    const p = !summoner || prof.loading ? null : prof.data ?? { failed: true };
 
-    // Tagged with the puuid so a stale list from the previous player is never used.
-    const matchesRes = useAsync(
-        () => p?.puuid
-            ? getMatchHistory(p.puuid).catch(() => []).then((list) => ({ puuid: p.puuid, list }))
-            : Promise.resolve(null),
-        [p?.puuid]
-    );
-    const matches = p?.puuid && matchesRes?.puuid === p.puuid ? matchesRes.list : null;
+    // While loading, the previous player's list is never used (null); a failed load counts as no games.
+    const hist = useQuery(p?.puuid ? Q.matches(p.puuid) : NONE);
+    const matches = p?.puuid && !hist.loading ? hist.data ?? [] : null;
 
     const [roleDiff, setRoleDiff] = useState('');
     const [isSpecialPlayer, setIsSpecialPlayer] = useState(false);
