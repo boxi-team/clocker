@@ -1,0 +1,25 @@
+/* Dark theme (default). Change a value here and the whole app follows.
+   Every utility like bg-accent, text-fg/60, border-fg/10 reads these. */
+@theme {
+    --color-ink: #07080c;           /* page background (also text on accent buttons) */
+    --color-fg: #ffffff;            /* text, borders and glass surfaces (used with opacity: fg/10, fg/[0.04]) */
+    --color-accent: #5ee1ff;        /* main highlight */
+    --color-accent-strong: #22d3ee; /* stronger highlight, background light */
+    --color-violet: #8b7bff;        /* secondary highlight */
+    --color-win: #5aa9ff;
+    --color-loss: #ff5d73;
+    --color-muted: #a9b4c0;         /* tier C */
+    --color-scrim: #07080c;         /* dark behind photographs (see .surface-media in index.css) */
+}
+
+/* How solid cards are (Glass): 0% = pure frosted glass. Light themes raise it. */
+:root {
+    --glass-fill: 0%;
+    /* Highlight colours used on photographs. Dark themes keep their own; light themes set brighter ones. */
+    --color-accent-on-dark: var(--color-accent);
+    --color-win-on-dark: var(--color-win);
+    --color-loss-on-dark: var(--color-loss);
+    --logo-stroke: 1.2;             /* logo line thickness (viewBox units); 0 = as thin as the original PNG */
+    --logo-line: var(--color-fg);   /* color of the logo's outer lines (accent is the other color) */
+    --logo-badge: transparent;      /* hexagon behind the logo; none on dark */
+}

@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#07080c" />
+    <title>Boxi.GG</title>
+    <!-- Apply the saved theme and optimized mode before first paint (no flash) -->
+    <script>try { const d = document.documentElement.dataset; d.theme = localStorage.getItem('theme') || 'dark'; if (window.boxi && window.boxi.window) d.shell = 'desktop'; if (localStorage.getItem('perf') === 'lite') d.perf = 'lite'; } catch {}</script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>

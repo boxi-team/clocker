@@ -1,0 +1,13 @@
+/* Dark theme "Jade". Active when <html data-theme="dark-jade"> (Settings > Theme).
+   Same variable names as dark.css; only the values change. Green-black with a jade accent and a gold second colour. */
+:root[data-theme="dark-jade"] {
+    --color-ink: #050d0b;           /* page background */
+    --color-fg: #effff8;            /* text, borders, glass */
+    --color-accent: #3ddc97;        /* main highlight */
+    --color-accent-strong: #10b981; /* stronger highlight, background light */
+    --color-violet: #e9c46a;        /* secondary highlight */
+    --color-win: #5aa9ff;           /* wins stay blue and losses red in every dark theme */
+    --color-loss: #ff5d73;
+    --color-muted: #9db7ad;
+    --color-scrim: #050d0b;           /* dark behind photographs */
+}

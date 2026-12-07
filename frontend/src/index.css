@@ -142,9 +142,15 @@ html {
 /* Scroll columns (Profile): content fades out at the top and bottom edge instead of being cut sharply */
 
 
+/* Skin carousel (SkinCarousel.jsx): the new splash settles in over the previous one, its caption follows */
+.skin-in { animation: skin-in 320ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+.skin-text-in { animation: skin-text-in 260ms 60ms cubic-bezier(0.23, 1, 0.32, 1) both; }
+@keyframes skin-in { from { opacity: 0; transform: scale(1.03); filter: blur(6px); } }
+@keyframes skin-text-in { from { opacity: 0; transform: translateY(6px); } }
+
 /* Reduced motion: stops entrances and loaders, but the slow background lights keep drifting */
 @media (prefers-reduced-motion: reduce) {
-    .animate-rise, .animate-donut, .skeleton {
+    .animate-rise, .animate-donut, .skeleton, .skin-in, .skin-text-in {
         animation-duration: 0.01ms !important;
         animation-delay: 0s !important;
         animation-iteration-count: 1 !important;

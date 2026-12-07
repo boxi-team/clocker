@@ -1,0 +1,13 @@
+/* Dark theme "Ember". Active when <html data-theme="dark-ember"> (Settings > Theme).
+   Same variable names as dark.css; only the values change. Warm charcoal with a copper accent. */
+:root[data-theme="dark-ember"] {
+    --color-ink: #0d0907;           /* page background */
+    --color-fg: #fff6ee;            /* text, borders, glass */
+    --color-accent: #ff8a4c;        /* main highlight */
+    --color-accent-strong: #ff6a1f; /* stronger highlight, background light */
+    --color-violet: #ffd166;        /* secondary highlight */
+    --color-win: #5aa9ff;           /* wins stay blue and losses red in every dark theme */
+    --color-loss: #ff5d73;
+    --color-muted: #bba899;
+    --color-scrim: #0d0907;           /* dark behind photographs */
+}

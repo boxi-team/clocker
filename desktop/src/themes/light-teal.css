@@ -1,0 +1,26 @@
+/* Light theme "Teal": petrol teal + coral. Active when <html data-theme="light-teal">. */
+:root[data-theme="light-teal"] {
+    --color-ink: #f7fcfb;           /* page background: white with a hint of mint */
+    --color-fg: #0b1f1e;            /* text/borders/glass: dark petrol */
+    --color-accent: #0f766e;        /* main highlight: petrol teal */
+    --color-accent-strong: #14b8a6; /* background light */
+    --color-violet: #ea580c;        /* secondary highlight: coral, complements the teal */
+    --color-win: #2563eb;
+    --color-loss: #dc2626;
+    --color-muted: #5f7a77;
+    --color-black: #cfe5e2;         /* wells and modal veils: pale teal */
+    --color-scrim: #071716;         /* dark behind photographs: they stay dark, never a white veil */
+    --color-accent-on-dark: #2dd4bf; /* highlight / wins / losses on photographs */
+    --color-win-on-dark: #5aa9ff;
+    --color-loss-on-dark: #ff5d73;
+
+    /* Tailwind golds/silver used for S tier, rank text, podium: darker so they read on white */
+    --color-amber-200: #b45309;
+    --color-amber-300: #b45309;
+    --color-amber-400: #a16207;
+    --color-slate-300: #64748b;
+    --glass-fill: 72%;              /* cards are 72% solid background, so the grid behind them stops showing */
+    --logo-stroke: 2;               /* logo line thickness */
+    --logo-line: var(--color-ink);  /* logo lines light, on top of the badge */
+    --logo-badge: var(--color-fg);  /* dark hexagon behind the logo so it reads on white */
+}

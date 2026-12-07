@@ -14,6 +14,7 @@ import com.lolstats.data.Catalog;
 import com.lolstats.data.Catalog.ChampionIndex;
 import com.lolstats.data.Catalog.ChampionRef;
 import com.lolstats.data.DDragonClient;
+import com.lolstats.data.SkinShop;
 import com.lolstats.query.Filter;
 import com.lolstats.query.StatsQueries;
 import java.util.ArrayList;
@@ -39,12 +40,14 @@ public class ChampionController {
     private final Catalog catalog;
     private final DDragonClient dd;
     private final StatsQueries stats;
+    private final SkinShop shop;
 
-    public ChampionController(Db db, Catalog catalog, DDragonClient dd, StatsQueries stats) {
+    public ChampionController(Db db, Catalog catalog, DDragonClient dd, StatsQueries stats, SkinShop shop) {
         this.db = db;
         this.catalog = catalog;
         this.dd = dd;
         this.stats = stats;
+        this.shop = shop;
     }
 
     private record FilterAndMeta(Filter filter, Map<String, Object> meta) {}
@@ -181,14 +184,22 @@ public class ChampionController {
             i++;
         }
 
+        SkinShop.Shop store = shop.shop(champ.id());
         List<Object> skinsOut = new ArrayList<>();
         for (JsonNode sk : Db.json(row, "skins")) {
             if (sk.has("parentSkin")) continue; // sarim peste chroma-uri (nu au splash art propriu)
             int num = sk.path("num").asInt();
+            SkinShop.SkinInfo info = store.skins().get(champ.key() * 1000 + num);
             skinsOut.add(obj(
                     "num", num,
                     "name", num == 0 ? champ.name() : sk.path("name").asText(),
-                    "splashUrl", dd.skinSplashUrl(champ.id(), num)));
+                    "splashUrl", dd.skinSplashUrl(champ.id(), num),
+                    // rarity / RP price / availability (null when unknown; cost null = not sold for RP)
+                    "rarity", info == null ? null : info.rarity(),
+                    // the default skin comes with the champion: its price is the champion's (RP or Blue Essence)
+                    "cost", num == 0 ? store.rp() : info == null ? null : info.cost(),
+                    "blueEssence", num == 0 ? store.blueEssence() : null,
+                    "availability", info == null ? null : info.availability()));
         }
 
         Map<String, Object> champStats = stats.championStats(fm.filter(), champ.key());

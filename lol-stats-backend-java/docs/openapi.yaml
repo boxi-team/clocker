@@ -1000,6 +1000,10 @@ components:
         num: { type: integer, description: Skin number, 0 = default skin. }
         name: { type: string }
         splashUrl: { type: string, format: uri }
+        rarity: { type: string, nullable: true, description: "NoRarity, Epic, Legendary, Mythic, Ultimate, Transcendent or Exalted (Meraki Analytics). Null when unknown." }
+        cost: { type: integer, nullable: true, description: "Store price in RP. Null when the skin is not sold for RP (Prestige, Mythic, event) or unknown." }
+        blueEssence: { type: integer, nullable: true, description: "Champion price in Blue Essence; only on the default skin (num 0), whose cost is the champion's RP price." }
+        availability: { type: string, nullable: true, description: "Available, Legacy, Rare, Limited or Upcoming. Null when unknown." }
     FullAbility:
       type: object
       required: [name, description, iconUrl]

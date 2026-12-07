@@ -1,0 +1,13 @@
+/* Dark theme "Obsidian". Active when <html data-theme="dark-obsidian"> (Settings > Theme).
+   Same variable names as dark.css; only the values change. Neutral near-black with a gold accent and an ice-blue second colour. */
+:root[data-theme="dark-obsidian"] {
+    --color-ink: #09090b;           /* page background */
+    --color-fg: #fbf8f2;            /* text, borders, glass */
+    --color-accent: #e8c26a;        /* main highlight */
+    --color-accent-strong: #d4a43c; /* stronger highlight, background light */
+    --color-violet: #7dd3fc;        /* secondary highlight */
+    --color-win: #5aa9ff;           /* wins stay blue and losses red in every dark theme */
+    --color-loss: #ff5d73;
+    --color-muted: #ada79b;
+    --color-scrim: #09090b;           /* dark behind photographs */
+}

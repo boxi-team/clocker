@@ -1,113 +1,135 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { EmptyState } from './common';
 
-// ---- Tweak here ----
-const ANGLE = 38;      // deg: how much the side cards are turned
-const SPREAD = 82;     // % of a card's width: distance between center and side cards
-const SIDE_SCALE = 0.78;
-const SIDE_OPACITY = 0.45;
-const MS = 600;        // slide animation
+// Skins: one large splash with its name, rarity and price on it, and a strip of thumbnails below to jump to any skin.
+// Arrows, swipe and the keyboard (left / right) step through them. The splash is not clickable.
 
-// Circular offset of card k relative to the selected one: ..., -1, 0, 1, ...
-const offset = (k, i, n) => {
-    let d = k - i;
-    if (d > n / 2) d -= n;
-    if (d < -n / 2) d += n;
-    return d;
+// Skin rarity as the client shows it (backend: SkinShop, from Meraki). NoRarity = no gem.
+const RARITY = {
+    Epic:         { label: 'Epic',         color: '#3fb6e8' },
+    Legendary:    { label: 'Legendary',    color: '#e8473c' },
+    Mythic:       { label: 'Mythic',       color: '#c66ff0' },
+    Ultimate:     { label: 'Ultimate',     color: '#f2a43a' },
+    Transcendent: { label: 'Transcendent', color: '#a99bff' },
+    Exalted:      { label: 'Exalted',      color: '#ff7ab8' },
 };
+// Skins that can't be bought from the store right now
+const NOT_IN_STORE = { Legacy: 'Legacy', Limited: 'Limited', Rare: 'Rare' };
+
+const tileUrl = (splash) => splash.replace('/splash/', '/tiles/');   // small square crop of the same art
+
+// Rarity gem: a small rotated square in the rarity colour
+const Gem = ({ color, className = 'h-2.5 w-2.5' }) => (
+    <span aria-hidden className={`inline-block shrink-0 rotate-45 rounded-[2px] ${className}`}
+          style={{ background: color, boxShadow: `0 0 8px ${color}` }} />
+);
+
+// Rarity · price · store status. The default skin comes with the champion: RP and Blue Essence.
+// A skin without an RP price (Prestige, Mythic, event) shows "Special".
+function SkinMeta({ skin }) {
+    const r = RARITY[skin.rarity];
+    const status = NOT_IN_STORE[skin.availability];
+    const items = [];
+    if (r) items.push(<span key="r" className="inline-flex items-center gap-1.5 font-semibold" style={{ color: r.color }}><Gem color={r.color} />{r.label}</span>);
+    if (skin.cost != null) items.push(<span key="rp" className="font-semibold tabular-nums text-amber-300">{skin.cost.toLocaleString()} RP</span>);
+    else if (skin.rarity && skin.num !== 0) items.push(<span key="sp" className="font-semibold text-amber-300">Special</span>);
+    if (skin.blueEssence != null) items.push(<span key="be" className="font-semibold tabular-nums text-[#7fd3f7]">{skin.blueEssence.toLocaleString()} BE</span>);
+    if (status) items.push(<span key="st" className="rounded-md bg-white/15 px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white/75">{status}</span>);
+    if (!items.length) return null;
+    return <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">{items}</div>;
+}
 
 export default function SkinCarousel({ skins, champName }) {
     const n = skins?.length ?? 0;
-    const [i, setI] = useState(0);
-    const [open, setOpen] = useState(false);
+    const [{ i, prev }, setPos] = useState({ i: 0, prev: null });
+    const strip = useRef(null);
+    const thumbs = useRef([]);
     const start = useRef(null);
-    const swiped = useRef(false);
-    const go = useCallback((d) => setI((k) => (k + d + n) % n), [n]);
 
-    useEffect(() => { setI(0); }, [skins]);
+    const show = useCallback((k) => setPos((p) => (k === p.i ? p : { i: k, prev: p.i })), []);
+    const go = useCallback((d) => setPos((p) => ({ i: (p.i + d + n) % n, prev: p.i })), [n]);
+
+    useEffect(() => { setPos({ i: 0, prev: null }); }, [skins]);
+
+    // Keep the selected thumbnail in view (scrolls the strip only, never the page)
     useEffect(() => {
-        if (!open) return;
-        const key = (e) => { if (e.key === 'Escape') setOpen(false); if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); };
-        const prev = document.body.style.overflow;
-        document.body.style.overflow = 'hidden';
-        window.addEventListener('keydown', key);
-        return () => { window.removeEventListener('keydown', key); document.body.style.overflow = prev; };
-    }, [open, go]);
+        const s = strip.current, t = thumbs.current[i];
+        if (!s || !t) return;
+        s.scrollTo({ left: t.offsetLeft - (s.clientWidth - t.clientWidth) / 2, behavior: 'smooth' });
+    }, [i]);
+
+    // Load the neighbours' splash ahead, so stepping is instant
+    useEffect(() => {
+        if (n < 2) return;
+        [skins[(i + 1) % n], skins[(i - 1 + n) % n]].forEach((s) => { new Image().src = s.splashUrl; });
+    }, [i, n, skins]);
 
     if (!n) return <EmptyState>No skins available.</EmptyState>;
     const cur = skins[i];
     const label = cur.num === 0 ? `Default ${champName}` : cur.name;
+    const under = prev != null && skins[prev] ? skins[prev] : null;
 
-    // Swipe on the stage only. The arrows are outside it, so they can never trigger a swipe/zoom.
-    const onDown = (e) => { start.current = e.clientX; swiped.current = false; };
+    const onKey = (e) => {
+        if (e.key === 'ArrowLeft') { e.preventDefault(); go(-1); }
+        if (e.key === 'ArrowRight') { e.preventDefault(); go(1); }
+    };
+    const onDown = (e) => { if (e.pointerType !== 'mouse') start.current = e.clientX; };
     const onUp = (e) => {
         if (start.current == null) return;
         const dx = e.clientX - start.current;
         start.current = null;
-        if (Math.abs(dx) > 50) { swiped.current = true; go(dx < 0 ? 1 : -1); }
-    };
-    const pick = (k, d) => {
-        if (swiped.current) return;
-        if (d === 0) setOpen(true);       // center card = zoom
-        else if (Math.abs(d) === 1) go(d); // side card = bring to center
+        if (Math.abs(dx) > 50) go(dx < 0 ? 1 : -1);
     };
 
-    const Arrow = ({ d, className = '', modal = false }) => (
-        <button onClick={() => go(d)} onPointerDown={(e) => e.stopPropagation()} aria-label={d < 0 ? 'Previous skin' : 'Next skin'}
-                className={`${modal ? 'absolute' : 'absolute z-20'} top-1/2 grid h-11 w-11 -translate-y-1/2 place-items-center rounded-full border border-fg/15 bg-ink/60 text-fg backdrop-blur transition hover:bg-ink/80 focus-visible:ring-2 focus-visible:ring-accent/60 ${className}`}>
-            {d < 0 ? <ChevronLeft /> : <ChevronRight />}
+    const Arrow = ({ d }) => (
+        <button type="button" onClick={() => go(d)} aria-label={d < 0 ? 'Previous skin' : 'Next skin'}
+                className={`absolute top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center rounded-full border border-white/15 bg-black/45 text-white backdrop-blur-md outline-none transition-[opacity,scale,background-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] hover:bg-black/70 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.94] [@media(hover:hover)]:opacity-0 [@media(hover:hover)]:group-hover:opacity-100 ${d < 0 ? 'left-3' : 'right-3'}`}>
+            {d < 0 ? <ChevronLeft size={20} /> : <ChevronRight size={20} />}
         </button>
     );
 
     return (
-        <div>
-            {/* Fixed, small height so the whole section fits on one screen */}
-            <div className="relative" onKeyDown={(e) => { if (e.key === 'ArrowLeft') go(-1); if (e.key === 'ArrowRight') go(1); }}>
-                <div className="relative h-[clamp(200px,40vh,360px)] select-none overflow-hidden"
-                     style={{ perspective: '1100px', touchAction: 'pan-y' }}
-                     onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}>
+        <div role="region" aria-roledescription="carousel" aria-label={`${champName} skins`} onKeyDown={onKey} className="space-y-3">
+            {/* stage: as wide as the column, never taller than ~60% of the window */}
+            <div className="group relative mx-auto aspect-[1215/717] w-full max-w-[calc(min(60vh,560px)*1215/717)] select-none overflow-hidden rounded-2xl border border-fg/10 bg-black"
+                 style={{ touchAction: 'pan-y' }} onPointerDown={onDown} onPointerUp={onUp} onPointerCancel={() => { start.current = null; }}>
+                {under && <img src={under.splashUrl} alt="" draggable={false} className="absolute inset-0 h-full w-full object-cover" />}
+                <img key={cur.num} src={cur.splashUrl} alt={label} draggable={false}
+                     className={`absolute inset-0 h-full w-full object-cover ${under ? 'skin-in' : ''}`} />
+
+                <div className="pointer-events-none absolute inset-x-0 bottom-0 h-2/5 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
+                <span className="absolute right-3 top-3 rounded-full bg-black/50 px-2.5 py-1 text-xs font-semibold tabular-nums text-white/80 backdrop-blur-md">
+                    {i + 1} / {n}
+                </span>
+
+                <div key={`t${cur.num}`} aria-live="polite" className={`absolute inset-x-0 bottom-0 space-y-1 p-4 sm:p-5 ${under ? 'skin-text-in' : ''}`}>
+                    <p className="font-display text-xl font-bold leading-tight text-white sm:text-2xl">{label}</p>
+                    <SkinMeta skin={cur} />
+                </div>
+
+                {n > 1 && <><Arrow d={-1} /><Arrow d={1} /></>}
+            </div>
+
+            {/* thumbnails */}
+            {n > 1 && (
+                <div ref={strip} className="no-scrollbar relative mx-auto flex w-fit max-w-full gap-2 overflow-x-auto px-6 py-1.5 [mask-image:linear-gradient(90deg,transparent,#000_24px,#000_calc(100%-24px),transparent)]">
                     {skins.map((s, k) => {
-                        const d = offset(k, i, n);
-                        const a = Math.abs(d);
-                        const c = Math.max(-2, Math.min(2, d)); // far cards wait just outside, invisible
-                        const hidden = a > 1;
+                        const r = RARITY[s.rarity];
+                        const on = k === i;
+                        const name = s.num === 0 ? `Default ${champName}` : s.name;
                         return (
-                            <button key={s.num} tabIndex={a > 1 ? -1 : 0} onClick={() => pick(k, d)} aria-label={s.name} aria-current={d === 0}
-                                    className={`absolute left-1/2 top-1/2 aspect-[1215/717] h-[88%] overflow-hidden rounded-xl border border-fg/15 bg-black/40 shadow-2xl outline-none focus-visible:ring-2 focus-visible:ring-accent/60 ${d === 0 ? 'cursor-zoom-in' : 'cursor-pointer'}`}
-                                    style={{
-                                        // d<0 (left card): rotateY negative -> its right edge (near the center) comes closer to the eye. d>0 mirrored.
-                                        transform: `translate(-50%, -50%) translateX(${c * SPREAD}%) rotateY(${c * ANGLE}deg) scale(${d === 0 ? 1 : SIDE_SCALE})`,
-                                        opacity: d === 0 ? 1 : hidden ? 0 : SIDE_OPACITY,
-                                        zIndex: 10 - a,
-                                        pointerEvents: hidden ? 'none' : 'auto',
-                                        transition: `transform ${MS}ms cubic-bezier(.2,.7,.2,1), opacity ${MS}ms ease`,
-                                        willChange: 'transform, opacity',
-                                    }}>
-                                <img src={s.splashUrl} alt="" draggable={false} loading={a > 1 ? 'lazy' : 'eager'} className="h-full w-full object-cover" />
+                            <button key={s.num} ref={(el) => { thumbs.current[k] = el; }} type="button" onClick={() => show(k)}
+                                    aria-label={name} aria-current={on} title={name}
+                                    className={`relative h-14 w-14 shrink-0 overflow-hidden rounded-xl border outline-none transition-[opacity,scale,border-color] duration-200 ease-[cubic-bezier(0.23,1,0.32,1)] focus-visible:ring-2 focus-visible:ring-accent active:scale-[0.95] sm:h-16 sm:w-16 ${
+                                        on ? 'border-accent opacity-100 shadow-[0_0_16px_-4px_var(--color-accent)]' : 'border-fg/10 opacity-55 hover:opacity-90'
+                                    }`}>
+                                <img src={tileUrl(s.splashUrl)} alt="" loading="lazy" draggable={false} className="h-full w-full object-cover"
+                                     onError={(e) => { if (!e.currentTarget.dataset.fb) { e.currentTarget.dataset.fb = 1; e.currentTarget.src = s.splashUrl; } }} />
+                                {r && <span className="absolute bottom-1 right-1 grid h-4 w-4 place-items-center rounded bg-black/60"><Gem color={r.color} className="h-2 w-2" /></span>}
                             </button>
                         );
                     })}
-                </div>
-                {n > 1 && <><Arrow d={-1} className="left-1" /><Arrow d={1} className="right-1" /></>}
-            </div>
-
-            <p className="mt-3 text-center font-display text-lg font-semibold">
-                {label} <span className="ml-2 text-sm font-normal tabular-nums text-fg/45">{i + 1} / {n}</span>
-            </p>
-
-            {open && (
-                <div role="dialog" aria-modal="true" aria-label={label} onClick={() => setOpen(false)}
-                     className="fixed inset-0 z-[60] grid place-items-center bg-black/90 p-4 backdrop-blur-sm">
-                    <img src={cur.splashUrl} alt={label} onClick={(e) => e.stopPropagation()} className="max-h-[88vh] max-w-full rounded-xl object-contain shadow-2xl" />
-                    <p className="absolute bottom-4 left-1/2 -translate-x-1/2 rounded-full bg-black/60 px-4 py-1.5 text-sm">{label} · {i + 1} / {n}</p>
-                    <button onClick={() => setOpen(false)} aria-label="Close preview" className="absolute right-4 top-4 grid h-10 w-10 place-items-center rounded-full bg-fg/10 hover:bg-fg/20"><X size={20} /></button>
-                    {n > 1 && (
-                        <>
-                            <span onClick={(e) => e.stopPropagation()}><Arrow d={-1} modal className="left-4" /></span>
-                            <span onClick={(e) => e.stopPropagation()}><Arrow d={1} modal className="right-4" /></span>
-                        </>
-                    )}
                 </div>
             )}
         </div>

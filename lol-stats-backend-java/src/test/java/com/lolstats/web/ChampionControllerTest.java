@@ -12,6 +12,7 @@ import com.lolstats.common.GlobalExceptionHandler;
 import com.lolstats.data.Catalog;
 import com.lolstats.data.Catalog.ChampionRef;
 import com.lolstats.data.DDragonClient;
+import com.lolstats.data.SkinShop;
 import com.lolstats.query.StatsQueries;
 import java.util.List;
 import java.util.Map;
@@ -35,8 +36,10 @@ class ChampionControllerTest {
         catalog = mock(Catalog.class);
         dd = mock(DDragonClient.class);
         stats = mock(StatsQueries.class);
+        SkinShop shop = mock(SkinShop.class);
+        org.mockito.Mockito.when(shop.shop(org.mockito.ArgumentMatchers.anyString())).thenReturn(SkinShop.Shop.EMPTY);
 
-        ChampionController controller = new ChampionController(db, catalog, dd, stats);
+        ChampionController controller = new ChampionController(db, catalog, dd, stats, shop);
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

@@ -1,0 +1,26 @@
+/* Light theme "Royal": royal purple + gold. Active when <html data-theme="light-royal">. */
+:root[data-theme="light-royal"] {
+    --color-ink: #fdfcff;           /* page background: white with a hint of lilac */
+    --color-fg: #1a1033;            /* text/borders/glass: deep purple-black */
+    --color-accent: #6d28d9;        /* main highlight: royal purple */
+    --color-accent-strong: #8b5cf6; /* background light */
+    --color-violet: #ca8a04;        /* secondary highlight: gold (darker so it reads on white) */
+    --color-win: #2563eb;
+    --color-loss: #dc2626;
+    --color-muted: #7c7591;
+    --color-black: #e4dcf3;         /* wells and modal veils: pale lilac */
+    --color-scrim: #120b24;         /* dark behind photographs: they stay dark, never a white veil */
+    --color-accent-on-dark: #a78bfa; /* highlight / wins / losses on photographs */
+    --color-win-on-dark: #5aa9ff;
+    --color-loss-on-dark: #ff5d73;
+
+    /* Tailwind golds/silver used for S tier, rank text, podium: darker so they read on white */
+    --color-amber-200: #b45309;
+    --color-amber-300: #b45309;
+    --color-amber-400: #a16207;
+    --color-slate-300: #64748b;
+    --glass-fill: 72%;              /* cards are 72% solid background, so the grid behind them stops showing */
+    --logo-stroke: 2;               /* logo line thickness */
+    --logo-line: var(--color-ink);  /* logo lines light, on top of the badge */
+    --logo-badge: var(--color-fg);  /* dark hexagon behind the logo so it reads on white */
+}
