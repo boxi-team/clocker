@@ -335,6 +335,12 @@ public class CrawlerMain {
     static JsonNode crawlTierAll(String tier, Map<String, Integer> quotas, Map<String, List<String>> byRoute,
                                  Progress progress) throws Exception {
         if (!TIERS.contains(tier)) throw new IllegalArgumentException("tier necunoscut: " + tier);
+        // Crawler-ul rulează zile întregi: patch-ul se recitește la fiecare tier, altfel după un patch nou ar sări toate meciurile.
+        try {
+            PATCH_LATEST = getCurrentPatch();
+        } catch (Exception e) {
+            log("⚠ patch necitit de la DataDragon, rămâne %s: %s", PATCH_LATEST, e);
+        }
         Map<Integer, ItemInfo> itemMap;
         try (Connection conn = connect()) {
             itemMap = loadItems(conn); // citit doar, deci se poate împărți între thread-uri
