@@ -52,7 +52,7 @@ public class CrawlerMain {
     static String DB_USER       = env("DB_USER",     "postgres");
     static String DB_PASSWORD   = env("DB_PASSWORD", "");
     static String RIOT_API_KEY  = env("RIOT_API_KEY","");
-    static String PATCH_LATEST  = env("PATCH_LATEST","16.22");
+    static String PATCH_LATEST  = env("PATCH_LATEST_FALLBACK","");
     // Meciuri pe tier, pe platformă. Suma = totalul pe tier (1000).
     static String QUOTAS        = env("CRAWL_QUOTAS", "eun1:250,euw1:250,na1:200,kr:200,oc1:100");
 
@@ -83,6 +83,16 @@ public class CrawlerMain {
 
         // Încarcă .env dacă există
         loadDotEnv();
+
+        try {
+            PATCH_LATEST = getCurrentPatch();
+        } catch (Exception e) {
+            if(!PATCH_LATEST.isBlank()){
+                log("Current patch (fallback): %s", PATCH_LATEST);
+            } else {
+                throw new RuntimeException("Cannot determine latest patch.");
+            }
+        }
 
         if (RIOT_API_KEY.isEmpty()) {
             System.err.println("❌ RIOT_API_KEY nu este setat! Pune-l în .env sau ca variabilă de mediu.");
@@ -731,5 +741,35 @@ public class CrawlerMain {
         } catch (Exception e) {
             System.err.println("⚠ Nu am putut citi .env: " + e.getMessage());
         }
+    }
+
+    static String getCurrentPatch() throws Exception {
+        String url = "https://ddragon.leagueoflegends.com/api/versions.json";
+
+        int max_att = 5;
+        for (int att = 0; att < max_att; att++) {
+            HttpResponse<String> res;
+            try {
+                res = HTTP.send(
+                        HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).GET().build(),
+                        HttpResponse.BodyHandlers.ofString()
+                );
+            } catch (IOException e) {
+                Thread.sleep(500L * (1L << att)); continue;
+            }
+
+            if (res.statusCode() == 200) {
+                JsonNode json = OM.readTree(res.body());
+                Iterator<JsonNode> it = json.elements();
+                if(it.hasNext()) {
+                   String patch = patchOf(it.next().asText());
+                   log("Current patch (DataDragon): %s", patch);
+                   return patch;
+                } else {
+                    throw new RuntimeException("Could not determine latest patch");
+                }
+            }
+        }
+        throw new RuntimeException("Could not get latest patch from DataDragon");
     }
 }
