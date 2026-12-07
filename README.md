@@ -7,7 +7,7 @@ live games, champion pages, tier list, recommended builds, matchups and leaderbo
 |---|---|---|
 | **Frontend** (website) | React 19, Vite 7, Tailwind CSS 4, `lucide-react` icons | `frontend/` |
 | **Backend** (REST API) | Java 17, Spring Boot 3.5, PostgreSQL (Supabase), Flyway, Gradle | `lol-stats-backend-java/` |
-| **Crawler** (match importer, runs 24/7 on Railway) | Java 17, plain JDBC + Jackson | `crawler/` |
+| **Crawler** (match importer and daily leaderboard, runs 24/7 on Railway) | Java 17, plain JDBC + Jackson | `crawler/` |
 
 The backend computes every statistic (win / pick / ban rates, builds, matchups, tier list) from ranked matches
 imported from the Riot API. Static data (champions, items, runes, summoner spells) comes from Data Dragon.
@@ -60,7 +60,7 @@ Each area has one owner who decides day to day; open questions go to the team le
 frontend/                       website (React + Vite)
   src/pages/                    Home, Profile, LiveGame, Champions, ChampionDetail, Leaderboard, Auth, LinkRiot
   src/components/               Navbar, SearchSuggest, MatchCard, RegionSelect, Logo, ui (Glass, Tile, RankBadge…)
-  src/components/champion/      BuildSection, MatchupsSection, AbilitiesSection, StatsSection, SkinCarousel
+  src/components/champion/      BuildSection, MatchupsSection, AbilitiesSection, StatsSection, skins/SkinAccordion
   src/hooks/                    useUrl (mini router), useRequest, useAsync, useAuth
   src/services/                 riotService.js (all backend calls), authService.js
   src/themes/                   dark.css + one file per light theme
@@ -80,7 +80,7 @@ lol-stats-backend-java/         REST API
     web/      REST controllers
   src/main/resources/db/migration   Flyway migrations V1–V9
 
-crawler/                        standalone match importer, deployed on Railway
+crawler/                        standalone match importer and leaderboard, deployed on Railway
 ```
 
 ---
@@ -119,7 +119,7 @@ Rules for the shared database:
 - **Never commit a password or key.** Copy `lol-stats-backend-java/.env.example` to `.env` (it is in `.gitignore`); the backend reads it automatically.
 - Flyway applies new migrations on start, **for everyone at once**. Tell the team before you push a new migration.
 - Flyway validates applied migrations on start (`validate-on-migrate: true`): **never edit a migration that is already applied**, add a new one.
-- `ENABLE_LEADERBOARD` and `ENABLE_DAILY_CRAWL` must be `true` on **one machine only**.
+- The backend's `jobs` table holds only player refreshes; any backend on the shared database may run them. Crawls and the leaderboard are in `crawler_jobs`, run only by the crawler.
 
 ### 2. Backend
 
@@ -139,16 +139,7 @@ curl -X POST localhost:3000/v1/admin/sync -H "x-admin-token: <ADMIN_TOKEN>"
 
 Champion stats and the tier list need matches in the database. They come from:
 - the **crawler** on Railway (continuous import, see below);
-- the backend's optional daily crawl (`ENABLE_DAILY_CRAWL`);
-- a manual ladder crawl:
 
-```bash
-curl -X POST localhost:3000/v1/admin/crawl \
-  -H "x-admin-token: <ADMIN_TOKEN>" -H "Content-Type: application/json" \
-  -d '{"region":"euw1","tier":"challenger","queue":"ranked_solo","matchesPerPlayer":10}'
-```
-
-For iron to diamond the `division` field (`I`–`IV`) is required. Progress: `GET /v1/jobs/{jobId}`.
 Matches of every player searched on the site are imported automatically.
 
 ### 4. Frontend
@@ -175,6 +166,9 @@ cp crawler/.env.example crawler/.env    # DB_*, RIOT_API_KEY, PATCH_LATEST, CRAW
 ./gradlew :crawler:run
 ```
 
+- It works from the `crawler_jobs` table (created by the backend's migration V10: start the backend once before the first crawler run). One job at a time, highest priority first:
+  - `matches` (priority 0): one tier on every platform of `CRAWL_QUOTAS`. When none is left, the crawler queues a new round, one job per tier.
+  - `leaderboard` (priority 10): top `LEADERBOARD_SIZE` players per tier of one region of `LEADERBOARD_REGIONS`. Queued every day at `LEADERBOARD_TIME` (default `23:30`, Romania time), and on start if that run was missed. It runs as soon as the current tier finishes.
 - **`PATCH_LATEST`** (for example `16.23`): matches of other patches are skipped. **Update it on Railway at every new patch**, otherwise the crawler runs without saving anything.
 - The crawler has its own copy of the import logic (`MatchIngestService` / `ItemService`). A schema or import-rule change must be made **in both places**.
 - It shares the Riot key's rate limit if it uses the same key as the backend.
@@ -199,8 +193,6 @@ cp crawler/.env.example crawler/.env    # DB_*, RIOT_API_KEY, PATCH_LATEST, CRAW
 | `LOW_SAMPLE_GAMES` | `100` | Rows with fewer games are flagged `lowSample` |
 | `INBOUND_RATE_LIMIT` | `120` | Requests per minute per IP (login, register, verify-email and resend-code: additionally 10 per minute) |
 | `FORWARD_HEADERS` | `native` | Behind a proxy, read the client IP from `X-Forwarded-For`. `none` disables it |
-| `ENABLE_DAILY_CRAWL` / `DAILY_*` | `false` | Daily import of new matches per tier. One machine only |
-| `ENABLE_LEADERBOARD` / `LEADERBOARD_*` | `false` | Daily leaderboard refresh. One machine only |
 | `MAIL_HOST` / `MAIL_PORT` | empty / `587` | SMTP server for verification codes. Without `MAIL_HOST` the code is only written to the log |
 | `MAIL_USER` / `MAIL_PASSWORD` / `MAIL_FROM` | empty | SMTP login and sender. Keep them in `.env`, never in a commit |
 | `MAIL_REQUIRED` | `false` | `true` in production: the app refuses to start without `MAIL_HOST` |
@@ -225,7 +217,7 @@ All routes are under `/v1`. Spec: `lol-stats-backend-java/docs/openapi.yaml`.
 | GET | `/live/featured`, `/matches/{region}/{matchId}`, `/jobs/{jobId}` |
 | POST | `/auth/register`, `/auth/verify-email`, `/auth/resend-code`, `/auth/login`, `/auth/logout` |
 | GET / PUT | `/auth/me`, `/auth/riot-account` (`Authorization: Bearer <token>`) |
-| POST | `/admin/sync`, `/admin/crawl` (`x-admin-token`) |
+| POST | `/admin/sync` (`x-admin-token`) |
 
 Conventions:
 - Success: `{ "data": ..., "meta": {...} }`. Error: `{ "error": { "code", "message", "details?" } }`.

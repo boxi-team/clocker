@@ -36,8 +36,7 @@ class MatchIngestServiceTest {
         when(db.jdbc()).thenReturn(jdbc);
         riot = mock(RiotClient.class);
         items = mock(ItemService.class);
-        props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.0, 20, 120, 100, 120,
-                false, "euw1", 1000, "", false, "euw1", 100);
+        props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.0, 20, 120, 100, 120);
         tx = mock(TransactionTemplate.class);
 
         when(tx.execute(any())).thenAnswer(invocation -> {

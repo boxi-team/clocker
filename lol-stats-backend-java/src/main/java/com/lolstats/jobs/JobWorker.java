@@ -1,11 +1,7 @@
 package com.lolstats.jobs;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lolstats.common.AppException;
 import com.lolstats.config.AppProps;
-import com.lolstats.ingest.CrawlService;
-import com.lolstats.ingest.CrawlService.CrawlPayload;
-import com.lolstats.ingest.LeaderboardService;
 import com.lolstats.ingest.PlayerRow;
 import com.lolstats.ingest.PlayerService;
 import java.util.ArrayList;
@@ -15,29 +11,25 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.SmartLifecycle;
 import org.springframework.stereotype.Component;
 
-/** Polls the jobs table and runs queued jobs on a small thread pool. */
+/**
+ * Polls the jobs table and runs queued player refreshes on a small thread pool.
+ * Crawls and leaderboard refreshes are not here: the standalone crawler runs them from crawler_jobs.
+ */
 @Component
 public class JobWorker implements SmartLifecycle {
     private static final Logger log = LoggerFactory.getLogger(JobWorker.class);
 
     private final JobService jobs;
     private final PlayerService players;
-    private final CrawlService crawl;
-    private final LeaderboardService leaderboard;
     private final AppProps props;
-    private final ObjectMapper om;
     private final List<Thread> threads = new ArrayList<>();
     private final String worker = hostName();
     private volatile boolean running;
 
-    public JobWorker(JobService jobs, PlayerService players, CrawlService crawl, LeaderboardService leaderboard,
-                     AppProps props, ObjectMapper om) {
+    public JobWorker(JobService jobs, PlayerService players, AppProps props) {
         this.jobs = jobs;
         this.players = players;
-        this.crawl = crawl;
-        this.leaderboard = leaderboard;
         this.props = props;
-        this.om = om;
     }
 
     @Override
@@ -121,10 +113,6 @@ public class JobWorker implements SmartLifecycle {
                 if (!skipProfile) players.fetchAndStorePlayer(player.region(), player.gameName(), player.tagLine());
                 return players.importPlayerMatches(puuid, progress);
             }
-            case "crawl":
-                return crawl.crawlLadder(om.treeToValue(job.payload(), CrawlPayload.class), progress);
-            case "leaderboard":
-                return leaderboard.refresh(job.payload().path("region").asText(), progress);
             default:
                 throw new IllegalStateException("unknown job type " + job.type());
         }

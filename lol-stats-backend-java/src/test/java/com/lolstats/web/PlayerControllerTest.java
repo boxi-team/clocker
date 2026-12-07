@@ -45,8 +45,7 @@ class PlayerControllerTest {
         players = mock(PlayerService.class);
         queries = mock(PlayerQueries.class);
         jobs = mock(JobService.class);
-        props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120,
-                false, "euw1", 1000, "", false, "euw1", 100);
+        props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120);
 
         PlayerController controller = new PlayerController(db, catalog, dd, players, queries, jobs, props, new com.lolstats.config.RiotLookupLimit());
         mvc = MockMvcBuilders.standaloneSetup(controller)

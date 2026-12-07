@@ -51,7 +51,7 @@ All under `/v1`. Full spec: `docs/openapi.yaml`.
 | GET | `/players/{region}/{gameName}/{tagLine}` and `/matches`, `/stats`, `/champions`, `/champions/{idOrKey}` |
 | POST | `/players/{region}/{gameName}/{tagLine}/refresh` |
 | GET | `/matches/{region}/{matchId}`, `/jobs/{jobId}` |
-| POST | `/admin/sync`, `/admin/crawl` (need `x-admin-token`) |
+| POST | `/admin/sync` (need `x-admin-token`) |
 
 Errors are always `{ "error": { "code", "message", "details?" } }`.
 

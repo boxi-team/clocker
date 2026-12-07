@@ -651,42 +651,6 @@ paths:
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/Unauthorized' }
 
-  /admin/crawl:
-    post:
-      tags: [Admin]
-      summary: Seed match data by crawling a ranked ladder
-      description: |
-        Never call from a browser. Pages through league-v4 entries for a tier, then imports `matchesPerPlayer`
-        recent ranked matches for each player. Matches are stored with the crawled tier as their `tierBucket`.
-        `division` is required for iron through diamond and ignored for master, grandmaster and challenger.
-      security: [{ AdminToken: [] }]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [region, tier]
-              properties:
-                region: { $ref: '#/components/schemas/Region' }
-                queue: { $ref: '#/components/schemas/Queue' }
-                tier: { $ref: '#/components/schemas/TierBucket' }
-                division: { type: string, enum: [I, II, III, IV] }
-                pages: { type: integer, minimum: 1, maximum: 20, default: 1 }
-                matchesPerPlayer: { type: integer, minimum: 1, maximum: 100, default: 10 }
-      responses:
-        '202':
-          description: Job accepted
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [data]
-                properties:
-                  data: { $ref: '#/components/schemas/Job' }
-        '400': { $ref: '#/components/responses/BadRequest' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
-
 components:
   securitySchemes:
     AdminToken:
@@ -1509,7 +1473,7 @@ components:
       required: [id, type, status, progress, createdAt]
       properties:
         id: { type: string, format: uuid }
-        type: { type: string, enum: [player_refresh, crawl] }
+        type: { type: string, enum: [player_refresh] }
         status: { type: string, enum: [queued, running, succeeded, failed] }
         progress:
           type: object

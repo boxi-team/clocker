@@ -18,8 +18,7 @@ class StatsQueriesTest {
     @BeforeEach
     void setUp() {
         db = mock(Db.class);
-        props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120,
-                false, "euw1", 1000, "", false, "euw1", 100);
+        props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120);
         stats = new StatsQueries(db, props);
     }
 

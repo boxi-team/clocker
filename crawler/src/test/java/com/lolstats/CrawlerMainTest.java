@@ -4,6 +4,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
 
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 
@@ -41,6 +44,34 @@ class CrawlerMainTest {
         for (String p : CrawlerMain.parseQuotas(CrawlerMain.QUOTAS).keySet()) {
             assertNotNull(CrawlerMain.ROUTING.get(p), p);
         }
+    }
+
+    @Test
+    void lastSlotIsTheLatestLeaderboardTimeNotInTheFuture() {
+        ZoneId zone = ZoneId.of("Europe/Bucharest");
+        LocalTime at = LocalTime.of(23, 30);
+        // Before 23:30: yesterday's slot
+        assertEquals(ZonedDateTime.of(2026, 12, 7, 23, 30, 0, 0, zone).toInstant(),
+                CrawlerMain.lastSlot(ZonedDateTime.of(2026, 12, 8, 10, 0, 0, 0, zone), at));
+        // At and after 23:30: today's slot
+        assertEquals(ZonedDateTime.of(2026, 12, 8, 23, 30, 0, 0, zone).toInstant(),
+                CrawlerMain.lastSlot(ZonedDateTime.of(2026, 12, 8, 23, 30, 0, 0, zone), at));
+        assertEquals(ZonedDateTime.of(2026, 12, 8, 23, 30, 0, 0, zone).toInstant(),
+                CrawlerMain.lastSlot(ZonedDateTime.of(2026, 12, 8, 23, 59, 59, 0, zone), at));
+    }
+
+    @Test
+    void parseRegionsNormalisesAndRejectsUnknown() {
+        assertEquals(List.of("eun1", "euw1"), CrawlerMain.parseRegions(" eun1, EUW1,,"));
+        assertThrows(IllegalArgumentException.class, () -> CrawlerMain.parseRegions("eun1,mars1"));
+    }
+
+    @Test
+    void byRouteGroupsPlatformsPerRegionalHost() {
+        Map<String, List<String>> r = CrawlerMain.byRoute(List.of("eun1", "na1", "euw1", "kr"));
+        assertEquals(List.of("europe", "americas", "asia"), List.copyOf(r.keySet()));
+        assertEquals(List.of("eun1", "euw1"), r.get("europe"));
+        assertThrows(IllegalArgumentException.class, () -> CrawlerMain.byRoute(List.of("mars1")));
     }
 
     @Test

@@ -13,7 +13,7 @@ class DDragonClientTest {
     @BeforeEach
     void setUp() {
         AppProps props = new AppProps("", "", "", "", "en_US", "https://ddragon.leagueoflegends.com",
-                true, true, 2, 0.25, 20, 120, 100, 120, false, "euw1", 1000, "", false, "euw1", 100);
+                true, true, 2, 0.25, 20, 120, 100, 120);
         client = new DDragonClient(props, new ObjectMapper());
     }
 

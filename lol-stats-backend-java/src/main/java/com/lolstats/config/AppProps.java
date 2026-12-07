@@ -20,14 +20,7 @@ public record AppProps(
         @DefaultValue("20") int firstImportCount,
         @DefaultValue("120") int refreshCooldownSeconds,
         @DefaultValue("100") int lowSampleGames,
-        @DefaultValue("120") int inboundRateLimit,
-        @DefaultValue("false") boolean enableDailyCrawl,
-        @DefaultValue("eun1") String dailyCrawlRegion,
-        @DefaultValue("1000") int dailyMatchesPerTier,
-        @DefaultValue("") String dailyMatchesOverrides,
-        @DefaultValue("false") boolean enableLeaderboard,
-        @DefaultValue("euw1,eun1,na1,kr,br1,la1,oc1,tr1") String leaderboardRegions,
-        @DefaultValue("100") int leaderboardSize) {
+        @DefaultValue("120") int inboundRateLimit) {
 
     public record Limit(int max, long windowMs) {}
 
@@ -40,19 +33,5 @@ public record AppProps(
                     return new Limit(Integer.parseInt(s[0]), Long.parseLong(s[1]));
                 })
                 .toList();
-    }
-
-    /** Daily match target for a tier: its value from dailyMatchesOverrides if listed, else dailyMatchesPerTier. */
-    public int dailyMatchesFor(String tier) {
-        for (String part : dailyMatchesOverrides.split(",")) {
-            String[] s = part.trim().split(":");
-            if (s.length == 2 && s[0].trim().equalsIgnoreCase(tier)) return Integer.parseInt(s[1].trim());
-        }
-        return dailyMatchesPerTier;
-    }
-
-    /** "euw1,eun1" -> [euw1, eun1] */
-    public List<String> leaderboardRegionList() {
-        return Arrays.stream(leaderboardRegions.split(",")).map(String::trim).filter(r -> !r.isEmpty()).toList();
     }
 }

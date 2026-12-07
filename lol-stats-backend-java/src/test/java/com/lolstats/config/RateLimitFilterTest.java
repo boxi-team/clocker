@@ -18,8 +18,7 @@ class RateLimitFilterTest {
     @BeforeEach
     void setUp() {
         // Limit set to 2 requests per minute (arg 13 is lowSampleGames=100, arg 14 is inboundRateLimit=2)
-        AppProps props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 2,
-                false, "euw1", 1000, "", false, "euw1", 100);
+        AppProps props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 2);
         filter = new RateLimitFilter(props, om);
     }
 
@@ -75,8 +74,7 @@ class RateLimitFilterTest {
 
     @Test
     void authEndpointsHaveTheirOwnLowerLimit() throws ServletException, IOException {
-        AppProps props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120,
-                false, "euw1", 1000, "", false, "euw1", 100);
+        AppProps props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120);
         RateLimitFilter f = new RateLimitFilter(props, om);
         for (int i = 0; i < RateLimitFilter.AUTH_LIMIT; i++) {
             MockHttpServletRequest req = new MockHttpServletRequest("POST", "/v1/auth/login");

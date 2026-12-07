@@ -64,10 +64,11 @@ public class JobService {
                 worker);
     }
 
+    /** Only player refreshes: an older backend on the shared database may still queue crawl or leaderboard jobs. */
     JobRow claim(String worker) {
         Map<String, Object> r = db.one(
                 "UPDATE jobs SET status = 'running', started_at = now(), worker = ? "
-                        + "WHERE id = (SELECT id FROM jobs WHERE status = 'queued' "
+                        + "WHERE id = (SELECT id FROM jobs WHERE status = 'queued' AND type = 'player_refresh' "
                         + "ORDER BY priority DESC, created_at LIMIT 1 FOR UPDATE SKIP LOCKED) RETURNING *", worker);
         return r == null ? null : JobRow.from(r);
     }

@@ -47,21 +47,7 @@ lol:
   refresh-cooldown-seconds: ${REFRESH_COOLDOWN_SECONDS:120}
   low-sample-games: ${LOW_SAMPLE_GAMES:100}
   inbound-rate-limit: ${INBOUND_RATE_LIMIT:120}
-  # Daily crawl (COL-22): imports new matches for every tier once a day so the win rates stay current.
-  # Off by default. Set ENABLE_DAILY_CRAWL=true on ONE machine only (shared database).
-  enable-daily-crawl: ${ENABLE_DAILY_CRAWL:false}
-  daily-crawl-region: ${DAILY_CRAWL_REGION:eun1}
-  daily-matches-per-tier: ${DAILY_MATCHES_PER_TIER:1000}
-  # Per-tier daily targets. Tiers not listed use daily-matches-per-tier.
-  daily-matches-overrides: "${DAILY_MATCHES_OVERRIDES:iron:500,bronze:1000,silver:1500,gold:1500,platinum:1500,emerald:1000,diamond:1000,master:1000,grandmaster:1000,challenger:1000}"
-  # Spring cron: second minute hour day month weekday. Default: every day at 03:00.
-  daily-crawl-cron: ${DAILY_CRAWL_CRON:0 0 3 * * *}
-  # Leaderboard: top players per region and tier, refreshed once a day at 00:00 (Europe/Bucharest).
-  # Off by default. Set ENABLE_LEADERBOARD=true on ONE machine only (shared database).
-  enable-leaderboard: ${ENABLE_LEADERBOARD:false}
-  leaderboard-regions: ${LEADERBOARD_REGIONS:euw1,eun1,na1,kr,br1,la1,oc1,tr1}
-  leaderboard-size: ${LEADERBOARD_SIZE:100}
-  leaderboard-cron: ${LEADERBOARD_CRON:0 0 0 * * *}
+  # Match crawls and the daily leaderboard run in the standalone crawler (crawler/), from the crawler_jobs table.
   # SMTP for the email verification codes. Put the real values in .env, never in a commit.
   # Without MAIL_HOST the code is only written to the log (local development).
   mail:

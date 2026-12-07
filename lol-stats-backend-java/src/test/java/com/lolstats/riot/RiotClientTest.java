@@ -13,8 +13,7 @@ class RiotClientTest {
 
     @Test
     void throwsUpstreamErrorWhenApiKeyMissing() {
-        AppProps props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120,
-                false, "euw1", 1000, "", false, "euw1", 100);
+        AppProps props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120);
         RiotClient client = new RiotClient(props, om);
 
         AppException ex = assertThrows(AppException.class, () -> client.account("euw1", "Caps", "G2"));

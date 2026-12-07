@@ -31,8 +31,7 @@ class PlayerServiceTest {
         db = mock(Db.class);
         riot = mock(RiotClient.class);
         matches = mock(MatchIngestService.class);
-        props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120,
-                false, "euw1", 1000, "", false, "euw1", 100);
+        props = new AppProps("", "", "", "", "en_US", "", true, true, 2, 0.25, 20, 120, 100, 120);
         tx = mock(TransactionTemplate.class);
 
         doAnswer(invocation -> {

@@ -20,8 +20,15 @@ package com.lolstats;/*
  *    DB_PASSWORD   <password>
  *    RIOT_API_KEY  RGAPI-xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx
  *    CRAWL_QUOTAS  eun1:250,euw1:250,na1:200,kr:200,oc1:100  (meciuri pe tier, pe platformă)
+ *    LEADERBOARD_REGIONS eun1,euw1   LEADERBOARD_SIZE 50   LEADERBOARD_TIME 23:30
  *
- *  THREAD-URI: câte unul pe fiecare host regional (europe, americas, asia, sea).
+ *  COADA: tabela crawler_jobs (migrarea V10 a backend-ului). Crawler-ul rulează mereu și ia câte un job:
+ *    - matches     un tier pe toate platformele din CRAWL_QUOTAS (prioritate 0). Când nu mai e niciunul
+ *                  activ, pune în coadă o rundă nouă: un job per tier.
+ *    - leaderboard top LEADERBOARD_SIZE jucători per tier pentru o regiune (prioritate 10), pus în coadă
+ *                  zilnic la LEADERBOARD_TIME (ora României): rulează imediat ce se termină tier-ul curent.
+ *
+ *  THREAD-URI: într-un job de meciuri, câte unul pe fiecare host regional (europe, americas, asia, sea).
  *  Riot limitează separat fiecare host, deci thread-urile nu se încurcă între ele.
  * ============================================================================
  */
@@ -36,13 +43,19 @@ import java.nio.charset.StandardCharsets;
 import java.sql.*;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.time.ZonedDateTime;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
@@ -64,10 +77,18 @@ public class CrawlerMain {
     static long    START_TIME            = Long.parseLong(env("CRAWL_START_TIME",
             String.valueOf(Instant.now().minus(Duration.ofDays(14)).getEpochSecond())));
 
-    // Tier-uri de crawlat (toate by default). Pune doar ce vrei, ex: List.of("silver","gold")
-    static List<String> TIERS = List.of(
+    static final List<String> ALL_TIERS = List.of(
             "iron","bronze","silver","gold","platinum","emerald","diamond",
             "master","grandmaster","challenger");
+    // Tier-uri de crawlat pentru meciuri (toate by default). Pune doar ce vrei, ex: List.of("silver","gold")
+    static List<String> TIERS = ALL_TIERS;
+
+    // Leaderboard: regiunile, câți jucători per tier și ora zilnică (ora României) la care intră în coadă.
+    static String LEADERBOARD_REGIONS = env("LEADERBOARD_REGIONS", "eun1,euw1");
+    static int    LEADERBOARD_SIZE    = Integer.parseInt(env("LEADERBOARD_SIZE", "50"));
+    static String LEADERBOARD_TIME    = env("LEADERBOARD_TIME", "23:30");
+    static final ZoneId ZONE = ZoneId.of("Europe/Bucharest");
+    static final String WORKER = hostName();
 
     static final Set<String> APEX = Set.of("master","grandmaster","challenger");
     static final String[] DIVISIONS = {"I", "II", "III", "IV"};
@@ -100,47 +121,187 @@ public class CrawlerMain {
         }
 
         Map<String, Integer> quotas = parseQuotas(QUOTAS);
-        // Grupează platformele pe host regional: un thread per host (europe, americas, asia, sea).
-        Map<String, List<String>> byRoute = new LinkedHashMap<>();
-        for (String platform : quotas.keySet()) {
-            String route = ROUTING.get(platform);
-            if (route == null) throw new IllegalArgumentException("Regiune necunoscută în CRAWL_QUOTAS: " + platform);
-            byRoute.computeIfAbsent(route, r -> new ArrayList<>()).add(platform);
-        }
+        Map<String, List<String>> byRoute = byRoute(quotas.keySet());
+        List<String> lbRegions = parseRegions(LEADERBOARD_REGIONS);
+        LocalTime lbAt = LocalTime.parse(LEADERBOARD_TIME);
 
-        log("🚀 Pornire Standalone Crawler");
+        log("🚀 Pornire Standalone Crawler (worker %s)", WORKER);
         log("   Cote/tier: %s | Thread-uri: %s | Tiers: %s", quotas, byRoute, TIERS);
+        log("   Leaderboard: %s, top %d, zilnic la %s (%s)", lbRegions, LEADERBOARD_SIZE, lbAt, ZONE);
         log("   DB: %s", DB_URL.replaceAll("password=[^&]*", "password=***"));
 
-        // Pre-load item data pentru clasificare (citit doar, deci se poate împărți între thread-uri)
-        Map<Integer, ItemInfo> itemMap;
-        try (Connection conn = connect()) {
-            log("✅ Conectat la baza de date");
-            itemMap = loadItems(conn);
-        }
-        log("📦 Încărcate %d item-uri din DB", itemMap.size());
+        // Joburile rămase "running" după un restart reîncep de la zero.
+        int requeued = withDb(c -> update(c,
+                "UPDATE crawler_jobs SET status = 'queued', started_at = NULL, worker = NULL "
+                        + "WHERE status = 'running' AND (worker = ? OR started_at < now() - interval '3 days')", WORKER));
+        if (requeued > 0) log("↩ %d joburi întrerupte puse înapoi în coadă", requeued);
 
-        ExecutorService pool = Executors.newFixedThreadPool(byRoute.size());
-        Map<String, Future<?>> jobs = new LinkedHashMap<>();
-        for (var e : byRoute.entrySet()) {
-            jobs.put(e.getKey(), pool.submit(() -> { crawlRoute(e.getKey(), e.getValue(), quotas, itemMap); return null; }));
-        }
-        pool.shutdown();
-
-        // Un thread căzut nu le oprește pe celelalte.
-        int failed = 0;
-        for (var j : jobs.entrySet()) {
+        // Planificatorul pune joburi în coadă; bucla de mai jos le rulează, câte unul (aceeași cheie Riot).
+        ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
+            Thread t = new Thread(r, "scheduler");
+            t.setDaemon(true);
+            return t;
+        });
+        scheduler.scheduleWithFixedDelay(() -> {
             try {
-                j.getValue().get();
-            } catch (ExecutionException e) {
-                failed++;
-                log("❌ [%s] thread oprit: %s", j.getKey(), e.getCause());
+                schedule(lbRegions, lbAt);
+            } catch (Exception e) {
+                log("⚠ planificator: %s", e);
+            }
+        }, 0, 30, TimeUnit.SECONDS);
+
+        for (;;) {
+            Job job = withDb(CrawlerMain::claim);
+            if (job == null) {
+                Thread.sleep(5_000);
+                continue;
+            }
+            log("▶ job %s %s %s (prioritate %d)", job.id(), job.type(), job.payload(), job.priority());
+            try {
+                JsonNode result = run(job, quotas, byRoute);
+                withDb(c -> update(c, "UPDATE crawler_jobs SET status = 'succeeded', result = ?::jsonb, "
+                        + "finished_at = now() WHERE id = ?::uuid", OM.writeValueAsString(result), job.id()));
+                log("✅ job %s %s terminat: %s", job.type(), job.payload(), result);
+            } catch (Exception e) {
+                log("❌ job %s %s eșuat: %s", job.type(), job.payload(), e);
+                withDb(c -> update(c, "UPDATE crawler_jobs SET status = 'failed', error = ?, finished_at = now() "
+                        + "WHERE id = ?::uuid", String.valueOf(e), job.id()));
+                // O cheie expirată ar face fiecare job să cadă imediat: nu le consumăm pe toate într-o secundă.
+                Thread.sleep(60_000);
             }
         }
+    }
 
-        log("════════════════════════════════════════════════════");
-        log(failed == 0 ? "🏁 TOATE TIER-URILE FINALIZATE!" : "⚠ Terminat, dar %d thread-uri au căzut", failed);
-        log("════════════════════════════════════════════════════");
+    /** Grupează platformele pe host regional: un thread per host (europe, americas, asia, sea). */
+    static Map<String, List<String>> byRoute(Collection<String> platforms) {
+        Map<String, List<String>> out = new LinkedHashMap<>();
+        for (String platform : platforms) {
+            String route = ROUTING.get(platform);
+            if (route == null) throw new IllegalArgumentException("Regiune necunoscută: " + platform);
+            out.computeIfAbsent(route, r -> new ArrayList<>()).add(platform);
+        }
+        return out;
+    }
+
+    /** "eun1, EUW1" -> [eun1, euw1]; fiecare regiune trebuie să aibă rută. */
+    static List<String> parseRegions(String spec) {
+        List<String> out = new ArrayList<>();
+        for (String part : spec.split(",")) {
+            String r = part.trim().toLowerCase();
+            if (r.isEmpty()) continue;
+            if (!ROUTING.containsKey(r)) throw new IllegalArgumentException("Regiune necunoscută în LEADERBOARD_REGIONS: " + r);
+            out.add(r);
+        }
+        return out;
+    }
+
+    // =====================================================================
+    //  COADA (tabela crawler_jobs, creată de migrarea V10 a backend-ului)
+    // =====================================================================
+    // Leaderboard-ul trece înaintea meciurilor: e luat imediat ce se termină tier-ul care rulează.
+    static final int PRIORITY_MATCHES = 0;
+    static final int PRIORITY_LEADERBOARD = 10;
+
+    record Job(String id, String type, JsonNode payload, int priority) {}
+
+    interface Progress { void update(int done, int total); }
+
+    interface SqlFn<T> { T apply(Connection c) throws Exception; }
+
+    /** O conexiune scurtă (autocommit) per operație pe coadă: crawler-ul rulează zile, o conexiune ținută deschisă ar fi închisă de server. */
+    static <T> T withDb(SqlFn<T> fn) throws Exception {
+        try (Connection c = DriverManager.getConnection(DB_URL, DB_USER, DB_PASSWORD)) {
+            return fn.apply(c);
+        }
+    }
+
+    static int update(Connection c, String sql, Object... args) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) ps.setObject(i + 1, args[i]);
+            return ps.executeUpdate();
+        }
+    }
+
+    static boolean exists(Connection c, String sql, Object... args) throws SQLException {
+        try (PreparedStatement ps = c.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) ps.setObject(i + 1, args[i]);
+            return ps.executeQuery().next();
+        }
+    }
+
+    /** Pune un job în coadă; nimic dacă un job activ are deja aceeași cheie. */
+    static boolean enqueue(Connection c, String type, JsonNode payload, String dedupeKey, int priority) throws SQLException {
+        return update(c, "INSERT INTO crawler_jobs (type, payload, dedupe_key, priority) VALUES (?, ?::jsonb, ?, ?) "
+                + "ON CONFLICT (dedupe_key) WHERE dedupe_key IS NOT NULL AND status IN ('queued','running') DO NOTHING",
+                type, payload.toString(), dedupeKey, priority) > 0;
+    }
+
+    static Job claim(Connection c) throws Exception {
+        try (PreparedStatement ps = c.prepareStatement(
+                "UPDATE crawler_jobs SET status = 'running', started_at = now(), worker = ? "
+                        + "WHERE id = (SELECT id FROM crawler_jobs WHERE status = 'queued' "
+                        + "ORDER BY priority DESC, created_at LIMIT 1 FOR UPDATE SKIP LOCKED) "
+                        + "RETURNING id, type, payload::text, priority")) {
+            ps.setString(1, WORKER);
+            ResultSet rs = ps.executeQuery();
+            if (!rs.next()) return null;
+            return new Job(rs.getString(1), rs.getString(2), OM.readTree(rs.getString(3)), rs.getInt(4));
+        }
+    }
+
+    static Progress progressOf(Job job) {
+        return (done, total) -> {
+            try {
+                withDb(c -> update(c, "UPDATE crawler_jobs SET progress_done = ?, progress_total = ? WHERE id = ?::uuid",
+                        done, total, job.id()));
+            } catch (Exception e) {
+                log("⚠ progres nesalvat: %s", e); // progresul e doar informativ
+            }
+        };
+    }
+
+    /**
+     * Rulat la 30 s: pune în coadă leaderboard-ul zilnic (o dată după fiecare ora LEADERBOARD_TIME, și după
+     * un restart care a ratat-o) și, când nu mai e niciun job de meciuri activ, o nouă rundă: un job per tier.
+     */
+    static void schedule(List<String> lbRegions, LocalTime lbAt) throws Exception {
+        Instant slot = lastSlot(ZonedDateTime.now(ZONE), lbAt);
+        withDb(c -> {
+            for (String region : lbRegions) {
+                boolean done = exists(c, "SELECT 1 FROM crawler_jobs WHERE type = 'leaderboard' "
+                        + "AND payload->>'region' = ? AND created_at >= ?", region, Timestamp.from(slot));
+                if (!done && enqueue(c, "leaderboard", OM.createObjectNode().put("region", region),
+                        "leaderboard:" + region, PRIORITY_LEADERBOARD)) {
+                    log("🗓 leaderboard %s pus în coadă", region);
+                }
+            }
+            if (!exists(c, "SELECT 1 FROM crawler_jobs WHERE type = 'matches' AND status IN ('queued','running')")) {
+                for (String tier : TIERS) {
+                    enqueue(c, "matches", OM.createObjectNode().put("tier", tier), "matches:" + tier, PRIORITY_MATCHES);
+                }
+                log("🗓 rundă nouă de meciuri pusă în coadă: %s", TIERS);
+            }
+            return null;
+        });
+    }
+
+    /** Ultimul moment {@code at} (ora locală din {@code now}) care nu e în viitor. */
+    static Instant lastSlot(ZonedDateTime now, LocalTime at) {
+        ZonedDateTime today = now.with(at).withSecond(0).withNano(0);
+        return (today.isAfter(now) ? today.minusDays(1) : today).toInstant();
+    }
+
+    static JsonNode run(Job job, Map<String, Integer> quotas, Map<String, List<String>> byRoute) throws Exception {
+        switch (job.type()) {
+            case "matches":
+                return crawlTierAll(job.payload().path("tier").asText(), quotas, byRoute, progressOf(job));
+            case "leaderboard":
+                try (Connection conn = connect()) {
+                    return refreshLeaderboard(conn, job.payload().path("region").asText(), progressOf(job));
+                }
+            default:
+                throw new IllegalStateException("tip de job necunoscut: " + job.type());
+        }
     }
 
     static Connection connect() throws SQLException {
@@ -170,24 +331,57 @@ public class CrawlerMain {
     // =====================================================================
     //  CRAWL LOGIC
     // =====================================================================
-    /** Un thread: toate tier-urile, pentru platformele unui host regional. Conexiune DB proprie. */
-    static void crawlRoute(String route, List<String> platforms, Map<String, Integer> quotas,
-                           Map<Integer, ItemInfo> itemMap) throws Exception {
+    /** Un job "matches": un tier pe toate platformele, câte un thread per host regional, fiecare cu conexiunea lui. */
+    static JsonNode crawlTierAll(String tier, Map<String, Integer> quotas, Map<String, List<String>> byRoute,
+                                 Progress progress) throws Exception {
+        if (!TIERS.contains(tier)) throw new IllegalArgumentException("tier necunoscut: " + tier);
+        Map<Integer, ItemInfo> itemMap;
         try (Connection conn = connect()) {
-            for (String tier : TIERS) {
-                for (String platform : platforms) {
-                    log("🎯 [%s] START %s/%s (cotă %d)", route, platform.toUpperCase(), tier.toUpperCase(), quotas.get(platform));
-                    crawlTier(conn, platform, tier, quotas.get(platform), itemMap);
-                }
-            }
-            log("🏁 [%s] thread terminat", route);
+            itemMap = loadItems(conn); // citit doar, deci se poate împărți între thread-uri
         }
+
+        int total = quotas.size();
+        AtomicInteger done = new AtomicInteger();
+        Map<String, Stats> stats = new ConcurrentHashMap<>();
+        progress.update(0, total);
+        ExecutorService pool = Executors.newFixedThreadPool(byRoute.size());
+        Map<String, Future<?>> threads = new LinkedHashMap<>();
+        for (var e : byRoute.entrySet()) {
+            threads.put(e.getKey(), pool.submit(() -> {
+                try (Connection conn = connect()) {
+                    for (String platform : e.getValue()) {
+                        log("🎯 [%s] START %s/%s (cotă %d)", e.getKey(), platform.toUpperCase(), tier.toUpperCase(), quotas.get(platform));
+                        stats.put(platform, crawlTier(conn, platform, tier, quotas.get(platform), itemMap));
+                        progress.update(done.incrementAndGet(), total);
+                    }
+                }
+                return null;
+            }));
+        }
+        pool.shutdown();
+
+        // Un thread căzut nu le oprește pe celelalte; jobul e marcat eșuat la final.
+        List<String> failed = new ArrayList<>();
+        for (var t : threads.entrySet()) {
+            try {
+                t.getValue().get();
+            } catch (ExecutionException e) {
+                failed.add(t.getKey());
+                log("❌ [%s] thread oprit: %s", t.getKey(), e.getCause());
+            }
+        }
+        if (!failed.isEmpty()) throw new IllegalStateException("thread-uri căzute: " + failed);
+
+        var result = OM.createObjectNode();
+        stats.forEach((platform, st) -> result.putObject(platform)
+                .put("players", st.players).put("stored", st.stored).put("existing", st.existing).put("skipped", st.skipped));
+        return result;
     }
 
     static class Stats { int stored, existing, skipped, players; }
 
-    static void crawlTier(Connection conn, String platform, String tier, int quota,
-                          Map<Integer, ItemInfo> itemMap) throws Exception {
+    static Stats crawlTier(Connection conn, String platform, String tier, int quota,
+                           Map<Integer, ItemInfo> itemMap) throws Exception {
         String tag = platform.toUpperCase() + "/" + tier.toUpperCase();
         Stats st = new Stats();
 
@@ -211,6 +405,7 @@ public class CrawlerMain {
 
         log("[%s] ✅ FINALIZAT: Jucători=%d, Salvate=%d/%d, Existente=%d, Ignorate=%d",
                 tag, st.players, st.stored, quota, st.existing, st.skipped);
+        return st;
     }
 
     /** Ia meciurile jucătorilor din {@code entries} până când st.stored ajunge la {@code goal}. */
@@ -260,6 +455,143 @@ public class CrawlerMain {
             return summoner.path("puuid").asText();
         } catch (RiotException e) {
             if (e.status == 404) return null;
+            throw e;
+        }
+    }
+
+    // =====================================================================
+    //  LEADERBOARD — top jucători ranked solo/duo pe regiune și tier, după LP
+    // =====================================================================
+    // Pagini din ladder-ul diviziei I citite per tier (~200 jucători fiecare); se păstrează cei cu cele mai multe LP.
+    static final int LB_PAGES = 3;
+
+    record LbEntry(String puuid, String division, int leaguePoints, int wins, int losses) {}
+
+    /**
+     * Reface leaderboard-ul unei regiuni. Riot ID-ul și iconița se cer doar pentru jucătorii care nu sunt în
+     * tabela players (sau verificați acum peste 7 zile), deci după prima rulare costă cam o cerere de ladder per tier.
+     */
+    static JsonNode refreshLeaderboard(Connection conn, String region, Progress progress) throws Exception {
+        if (!ROUTING.containsKey(region)) throw new IllegalArgumentException("regiune necunoscută: " + region);
+        int players = 0, newPlayers = 0, done = 0;
+        progress.update(0, ALL_TIERS.size());
+        for (String tier : ALL_TIERS) {
+            List<JsonNode> ladder = new ArrayList<>();
+            if (APEX.contains(tier)) {
+                riotGet(region, "/lol/league/v4/" + tier + "leagues/by-queue/RANKED_SOLO_5x5")
+                        .path("entries").forEach(ladder::add);
+            } else {
+                for (int page = 1; page <= LB_PAGES; page++) {
+                    JsonNode batch = riotGet(region,
+                            "/lol/league/v4/entries/RANKED_SOLO_5x5/" + tier.toUpperCase() + "/I", Map.of("page", page));
+                    if (batch.size() == 0) break;
+                    batch.forEach(ladder::add);
+                }
+            }
+            ladder.sort(Comparator.comparingInt((JsonNode e) -> e.path("leaguePoints").asInt()).reversed());
+
+            // O singură interogare per tier pentru jucătorii cu Riot ID cunoscut și verificat recent.
+            List<String> candidates = new ArrayList<>();
+            for (JsonNode e : ladder) {
+                String puuid = e.path("puuid").asText("");
+                if (!puuid.isEmpty()) candidates.add(puuid);
+                if (candidates.size() >= LEADERBOARD_SIZE * 2) break; // loc pentru conturi pe care Riot nu le mai știe
+            }
+            Set<String> fresh = freshPlayers(conn, candidates);
+
+            List<LbEntry> top = new ArrayList<>();
+            for (JsonNode e : ladder) {
+                if (top.size() >= LEADERBOARD_SIZE) break;
+                String puuid = e.path("puuid").asText("");
+                if (puuid.isEmpty()) continue;
+                if (!fresh.contains(puuid)) {
+                    // Jucător nou, sau nume neverificat de o săptămână (Riot ID-urile se pot schimba).
+                    if (!storePlayer(conn, region, puuid)) continue;
+                    newPlayers++;
+                }
+                top.add(new LbEntry(puuid, APEX.contains(tier) ? null : e.path("rank").asText("I"),
+                        e.path("leaguePoints").asInt(), e.path("wins").asInt(), e.path("losses").asInt()));
+            }
+            saveLeaderboard(conn, region, tier, top);
+            players += top.size();
+            progress.update(++done, ALL_TIERS.size());
+            log("[LB %s/%s] %d jucători", region.toUpperCase(), tier.toUpperCase(), top.size());
+        }
+        return OM.createObjectNode().put("region", region).put("tiers", done)
+                .put("players", players).put("newPlayers", newPlayers);
+    }
+
+    /** Din {@code puuids}, cei salvați cu un Riot ID citit de la Riot în ultimele 7 zile. */
+    static Set<String> freshPlayers(Connection conn, List<String> puuids) throws SQLException {
+        Set<String> out = new HashSet<>();
+        if (puuids.isEmpty()) return out;
+        try (PreparedStatement ps = conn.prepareStatement("SELECT puuid FROM players WHERE puuid = ANY(?) "
+                + "AND name_checked_at > now() - interval '7 days'")) {
+            ps.setArray(1, conn.createArrayOf("text", puuids.toArray()));
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) out.add(rs.getString(1));
+        }
+        conn.commit();
+        return out;
+    }
+
+    /** Salvează Riot ID-ul, nivelul și iconița unui jucător din ladder. False dacă Riot nu mai știe contul. */
+    static boolean storePlayer(Connection conn, String region, String puuid) throws Exception {
+        String route = ROUTING.get(region);
+        if ("sea".equals(route)) route = "asia"; // account-v1 nu are rută sea; conturile sunt globale
+        JsonNode account, summoner;
+        try {
+            account = riotGet(route, "/riot/account/v1/accounts/by-puuid/" + enc(puuid));
+            summoner = riotGet(region, "/lol/summoner/v4/summoners/by-puuid/" + enc(puuid));
+        } catch (RiotException e) {
+            if (e.status == 404) return false;
+            throw e;
+        }
+        String gameName = account.path("gameName").asText("");
+        String tagLine = account.path("tagLine").asText("");
+        if (gameName.isEmpty() || tagLine.isEmpty()) return false;
+        try {
+            // Un Riot ID poate fi reatribuit altui cont; îl eliberăm înainte de insert.
+            update(conn, "DELETE FROM players WHERE region = ? AND lower(game_name) = lower(?) "
+                    + "AND lower(tag_line) = lower(?) AND puuid <> ?", region, gameName, tagLine, puuid);
+            update(conn, "INSERT INTO players (puuid, region, game_name, tag_line, summoner_level, profile_icon_id) "
+                            + "VALUES (?,?,?,?,?,?) ON CONFLICT (puuid) DO UPDATE SET game_name = EXCLUDED.game_name, "
+                            + "tag_line = EXCLUDED.tag_line, summoner_level = EXCLUDED.summoner_level, "
+                            + "profile_icon_id = EXCLUDED.profile_icon_id, name_checked_at = now()",
+                    puuid, region, gameName, tagLine,
+                    summoner.path("summonerLevel").asInt(), summoner.path("profileIconId").asInt());
+            conn.commit();
+        } catch (SQLException e) {
+            conn.rollback();
+            throw e;
+        }
+        return true;
+    }
+
+    /** Înlocuiește leaderboard-ul unui tier într-o singură tranzacție, ca cititorii să nu-l vadă pe jumătate scris. */
+    static void saveLeaderboard(Connection conn, String region, String tier, List<LbEntry> top) throws SQLException {
+        try {
+            update(conn, "DELETE FROM leaderboard_entries WHERE region = ? AND tier = ?", region, tier);
+            try (PreparedStatement ps = conn.prepareStatement(
+                    "INSERT INTO leaderboard_entries (region, tier, rank, puuid, division, league_points, wins, losses) "
+                            + "VALUES (?,?,?,?,?,?,?,?)")) {
+                int rank = 0;
+                for (LbEntry e : top) {
+                    ps.setString(1, region);
+                    ps.setString(2, tier);
+                    ps.setInt(3, ++rank);
+                    ps.setString(4, e.puuid());
+                    ps.setString(5, e.division());
+                    ps.setInt(6, e.leaguePoints());
+                    ps.setInt(7, e.wins());
+                    ps.setInt(8, e.losses());
+                    ps.addBatch();
+                }
+                ps.executeBatch();
+            }
+            conn.commit();
+        } catch (SQLException e) {
+            conn.rollback();
             throw e;
         }
     }
@@ -700,6 +1032,14 @@ public class CrawlerMain {
         return v.stream().map(String::valueOf).collect(Collectors.joining(",", "{", "}"));
     }
 
+    static String hostName() {
+        try {
+            return InetAddress.getLocalHost().getHostName();
+        } catch (UnknownHostException e) {
+            return "unknown-host";
+        }
+    }
+
     static String env(String key, String def) {
         String v = System.getenv(key);
         return v != null && !v.isEmpty() ? v : def;
@@ -735,6 +1075,9 @@ public class CrawlerMain {
                     case "CRAWL_MATCHES_PER_PLAYER" -> MATCHES_PER_PLAYER = Integer.parseInt(val);
                     case "CRAWL_START_TIME" -> START_TIME = Long.parseLong(val);
                     case "TIMELINE_SAMPLE_RATE" -> TIMELINE_SAMPLE_RATE = Double.parseDouble(val);
+                    case "LEADERBOARD_REGIONS" -> LEADERBOARD_REGIONS = val;
+                    case "LEADERBOARD_SIZE" -> LEADERBOARD_SIZE = Integer.parseInt(val);
+                    case "LEADERBOARD_TIME" -> LEADERBOARD_TIME = val;
                 }
             }
             log("📂 Încărcat .env din %s", f.getAbsolutePath());
