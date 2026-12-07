@@ -17,7 +17,8 @@ public class Catalog {
 
     public record ChampionIndex(String patch, Map<Integer, ChampionRef> byKey) {}
 
-    private static final Pattern NUMERIC = Pattern.compile("^\\d+$");
+    // At most 9 digits so it always fits an int; longer digit strings are simply "not found", not a 500.
+    private static final Pattern NUMERIC = Pattern.compile("^\\d{1,9}$");
 
     private final Db db;
 

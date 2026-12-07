@@ -7,6 +7,7 @@ import java.util.Map;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -57,6 +58,13 @@ public class AuthController {
     public ResponseEntity<Void> logout(@RequestHeader(value = "Authorization", required = false) String authorization) {
         auth.logout(authorization);
         return ResponseEntity.noContent().build();
+    }
+
+    /** Header "Authorization: Bearer {token}", body {riotId, region}. Saves the linked Riot ID; answers {data: user}. */
+    @PutMapping("/riot-account")
+    public Map<String, Object> riotAccount(@RequestHeader(value = "Authorization", required = false) String authorization,
+                                           @RequestBody(required = false) Map<String, Object> body) {
+        return ok(auth.linkRiotAccount(authorization, str(body, "riotId"), str(body, "region")));
     }
 
     /** Header "Authorization: Bearer {token}". Answers {data: user}. */

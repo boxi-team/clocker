@@ -10,6 +10,8 @@ import com.lolstats.config.AppProps;
 import com.lolstats.data.SyncService;
 import com.lolstats.jobs.JobRow;
 import com.lolstats.jobs.JobService;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -39,7 +41,9 @@ public class AdminController {
 
     private void requireAdmin(String token) {
         String expected = props.adminToken();
-        if (expected.isEmpty() || token == null || !token.equals(expected)) {
+        // Constant-time compare, so response timing does not leak how much of the token was right.
+        if (expected.isEmpty() || token == null || !MessageDigest.isEqual(
+                token.getBytes(StandardCharsets.UTF_8), expected.getBytes(StandardCharsets.UTF_8))) {
             throw new AppException(401, ErrorCode.UNAUTHORIZED, "Missing or invalid x-admin-token");
         }
     }

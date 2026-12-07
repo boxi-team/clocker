@@ -1,6 +1,6 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef } from 'react';
 import { Radio, Search, Clock, AlertCircle, Sparkles, ExternalLink, RefreshCw, Loader2, Play } from 'lucide-react';
-import { Glass, Tile } from '../components/ui';
+import { Glass, Tile, RankCrest } from '../components/ui';
 import RoleIcon from '../components/RoleIcon';
 import RegionSelect from '../components/RegionSelect';
 import { SEARCH_REGIONS } from '../lib/constants';
@@ -9,229 +9,26 @@ import { navigate } from '../hooks/useUrl';
 
 const REGION_LIST = Object.keys(SEARCH_REGIONS);
 
-// ── Official DDragon Image Resolvers ──
-const SPELL_ICONS = {
-    Flash: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerFlash.png',
-    Teleport: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerTeleport.png',
-    Ignite: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerDot.png',
-    Smite: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerSmite.png',
-    Ghost: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerHaste.png',
-    Heal: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerHeal.png',
-    Barrier: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerBarrier.png',
-    Cleanse: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerBoost.png',
-    Exhaust: 'https://ddragon.leagueoflegends.com/cdn/14.23.1/img/spell/SummonerExhaust.png',
+// Stat shards are not in Data Dragon's runesReforged.json, so their icons stay here (names come from the backend).
+const SHARD_CDN = 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/';
+const SHARD_ICONS = {
+    'Adaptive Force': 'StatModsAdaptiveForceIcon.png', 'Attack Speed': 'StatModsAttackSpeedIcon.png',
+    'Ability Haste': 'StatModsCDRScalingIcon.png', 'Move Speed': 'StatModsMovementSpeedIcon.png',
+    'Scaling Health': 'StatModsHealthScalingIcon.png', 'Health': 'StatModsHealthPlusIcon.png',
+    'Armor': 'StatModsArmorIcon.png', 'Magic Resist': 'StatModsMagicResIcon.png', 'Tenacity': 'StatModsTenacityIcon.png',
 };
-
-const RUNE_ICONS = {
-    'Conqueror': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/Conqueror/Conqueror.png',
-    'Lethal Tempo': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LethalTempo/LethalTempoTemp.png',
-    'Press the Attack': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PressTheAttack/PressTheAttack.png',
-    'Fleet Footwork': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/FleetFootwork/FleetFootwork.png',
-    'Electrocute': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/Electrocute/Electrocute.png',
-    'Dark Harvest': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/DarkHarvest/DarkHarvest.png',
-    'Hail of Blades': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/HailOfBlades/HailOfBlades.png',
-    'First Strike': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Inspiration/FirstStrike/FirstStrike.png',
-    'Glacial Augment': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Inspiration/GlacialAugment/GlacialAugment.png',
-    'Grasp of the Undying': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/GraspOfTheUndying/GraspOfTheUndying.png',
-    'Aftershock': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/VeteranAftershock/VeteranAftershock.png',
-    'Guardian': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/Guardian/Guardian.png',
-    'Summon Aery': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/SummonAery/SummonAery.png',
-    'Arcane Comet': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/ArcaneComet/ArcaneComet.png',
-    'Phase Rush': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/PhaseRush/PhaseRush.png',
-};
-
-// ── Tree Styles Icons & Colors ──
-const STYLE_ICONS = {
-    Precision: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7201_Precision.png',
-    Domination: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7200_Domination.png',
-    Sorcery: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7202_Sorcery.png',
-    Resolve: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7204_Resolve.png',
-    Inspiration: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/7203_Whimsy.png',
-};
+const shardIcon = (name) => (SHARD_ICONS[name] ? SHARD_CDN + SHARD_ICONS[name] : undefined);
 
 const STYLE_COLORS = {
     Precision: { text: 'text-amber-400', border: 'border-amber-400/40', bg: 'bg-amber-400/[0.04]' },
-    Domination: { text: 'text-rose-400', border: 'border-rose-400/40', bg: 'bg-rose-400/[0.04]' },
-    Sorcery: { text: 'text-indigo-400', border: 'border-indigo-400/40', bg: 'bg-indigo-400/[0.04]' },
-    Resolve: { text: 'text-emerald-400', border: 'border-emerald-400/40', bg: 'bg-emerald-400/[0.04]' },
-    Inspiration: { text: 'text-sky-400', border: 'border-sky-400/40', bg: 'bg-sky-400/[0.04]' },
+    Domination: { text: 'text-rose-500', border: 'border-rose-400/40', bg: 'bg-rose-400/[0.04]' },
+    Sorcery: { text: 'text-indigo-500', border: 'border-indigo-400/40', bg: 'bg-indigo-400/[0.04]' },
+    Resolve: { text: 'text-emerald-500', border: 'border-emerald-400/40', bg: 'bg-emerald-400/[0.04]' },
+    Inspiration: { text: 'text-sky-500', border: 'border-sky-400/40', bg: 'bg-sky-400/[0.04]' },
 };
 
-const ALL_RUNE_ICONS = {
-    ...RUNE_ICONS,
-    'Triumph': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/Triumph.png',
-    'Presence of Mind': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/PresenceOfMind/PresenceOfMind.png',
-    'Legend: Alacrity': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendAlacrity/LegendAlacrity.png',
-    'Legend: Bloodline': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendBloodline/LegendBloodline.png',
-    'Legend: Haste': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LegendHaste/LegendHaste.png',
-    'Coup de Grace': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/CoupDeGrace/CoupDeGrace.png',
-    'Cut Down': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/CutDown/CutDown.png',
-    'Last Stand': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Precision/LastStand/LastStand.png',
-
-    'Cheap Shot': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/CheapShot/CheapShot.png',
-    'Taste of Blood': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/TasteOfBlood/GreenTerror_TasteOfBlood.png',
-    'Sudden Impact': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/SuddenImpact/SuddenImpact.png',
-    'Eyeball Collection': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/EyeballCollection/EyeballCollection.png',
-    'Treasure Hunter': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/TreasureHunter/TreasureHunter.png',
-    'Relentless Hunter': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/RelentlessHunter/RelentlessHunter.png',
-    'Ultimate Hunter': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Domination/UltimateHunter/UltimateHunter.png',
-
-    'Manaflow Band': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/ManaflowBand/ManaflowBand.png',
-    'Transcendence': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/Transcendence/Transcendence.png',
-    'Celerity': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/Celerity/CelerityTemp.png',
-    'Absolute Focus': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/AbsoluteFocus/AbsoluteFocus.png',
-    'Scorch': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/Scorch/Scorch.png',
-    'Gathering Storm': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Sorcery/GatheringStorm/GatheringStorm.png',
-
-    'Demolish': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/Demolish/Demolish.png',
-    'Font of Life': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/FontOfLife/FontOfLife.png',
-    'Conditioning': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/Conditioning/Conditioning.png',
-    'Second Wind': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/SecondWind/SecondWind.png',
-    'Bone Plating': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/BonePlating/BonePlating.png',
-    'Overgrowth': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/Overgrowth/Overgrowth.png',
-    'Revitalize': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/Revitalize/Revitalize.png',
-    'Unflinching': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Resolve/Unflinching/Unflinching.png',
-
-    'Hextech Flashtraption': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Inspiration/HextechFlashtraption/HextechFlashtraption.png',
-    'Magical Footwear': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Inspiration/MagicalFootwear/MagicalFootwear.png',
-    'Triple Tonic': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Inspiration/TripleTonic/TripleTonic.png',
-    'Biscuit Delivery': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Inspiration/BiscuitDelivery/BiscuitDelivery.png',
-    'Cosmic Insight': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/Styles/Inspiration/CosmicInsight/CosmicInsight.png',
-
-    'Adaptive Force': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png',
-    'Attack Speed': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png',
-    'Ability Haste': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRIcon.png',
-    'Move Speed': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png',
-    'Scaling Health': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png',
-    'Flat Health': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png',
-    'Armor': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsArmorIcon.png',
-    'Magic Resist': 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMagicResIcon.png',
-};
-
-function resolveRunePage(player) {
-    if (player.runePage) return player.runePage;
-    const r = player.rune;
-    const c = player.champ;
-
-    if (r === 'Conqueror') {
-        return {
-            primaryStyle: 'Precision',
-            keystone: 'Conqueror',
-            primaryRunes: ['Triumph', 'Legend: Haste', 'Last Stand'],
-            secondaryStyle: 'Resolve',
-            secondaryRunes: ['Second Wind', 'Overgrowth'],
-            shards: ['Adaptive Force', 'Adaptive Force', 'Scaling Health'],
-        };
-    }
-    if (r === 'Lethal Tempo') {
-        return {
-            primaryStyle: 'Precision',
-            keystone: 'Lethal Tempo',
-            primaryRunes: ['Presence of Mind', 'Legend: Bloodline', 'Cut Down'],
-            secondaryStyle: 'Inspiration',
-            secondaryRunes: ['Magical Footwear', 'Cosmic Insight'],
-            shards: ['Attack Speed', 'Adaptive Force', 'Scaling Health'],
-        };
-    }
-    if (r === 'Fleet Footwork') {
-        return {
-            primaryStyle: 'Precision',
-            keystone: 'Fleet Footwork',
-            primaryRunes: ['Presence of Mind', 'Legend: Bloodline', 'Coup de Grace'],
-            secondaryStyle: 'Sorcery',
-            secondaryRunes: ['Celerity', 'Gathering Storm'],
-            shards: ['Adaptive Force', 'Adaptive Force', 'Scaling Health'],
-        };
-    }
-    if (r === 'Press the Attack') {
-        return {
-            primaryStyle: 'Precision',
-            keystone: 'Press the Attack',
-            primaryRunes: ['Presence of Mind', 'Legend: Bloodline', 'Cut Down'],
-            secondaryStyle: 'Inspiration',
-            secondaryRunes: ['Biscuit Delivery', 'Cosmic Insight'],
-            shards: ['Attack Speed', 'Adaptive Force', 'Scaling Health'],
-        };
-    }
-    if (r === 'Electrocute') {
-        return {
-            primaryStyle: 'Domination',
-            keystone: 'Electrocute',
-            primaryRunes: ['Taste of Blood', 'Eyeball Collection', 'Ultimate Hunter'],
-            secondaryStyle: 'Sorcery',
-            secondaryRunes: ['Manaflow Band', 'Transcendence'],
-            shards: ['Adaptive Force', 'Adaptive Force', 'Move Speed'],
-        };
-    }
-    if (r === 'Dark Harvest') {
-        return {
-            primaryStyle: 'Domination',
-            keystone: 'Dark Harvest',
-            primaryRunes: ['Sudden Impact', 'Eyeball Collection', 'Treasure Hunter'],
-            secondaryStyle: 'Inspiration',
-            secondaryRunes: ['Magical Footwear', 'Cosmic Insight'],
-            shards: ['Adaptive Force', 'Adaptive Force', 'Scaling Health'],
-        };
-    }
-    if (r === 'First Strike') {
-        return {
-            primaryStyle: 'Inspiration',
-            keystone: 'First Strike',
-            primaryRunes: ['Magical Footwear', 'Triple Tonic', 'Cosmic Insight'],
-            secondaryStyle: 'Sorcery',
-            secondaryRunes: ['Manaflow Band', 'Transcendence'],
-            shards: ['Ability Haste', 'Adaptive Force', 'Scaling Health'],
-        };
-    }
-    if (r === 'Glacial Augment' || c === 'Thresh') {
-        return {
-            primaryStyle: 'Inspiration',
-            keystone: 'Glacial Augment',
-            primaryRunes: ['Hextech Flashtraption', 'Biscuit Delivery', 'Cosmic Insight'],
-            secondaryStyle: 'Resolve',
-            secondaryRunes: ['Bone Plating', 'Unflinching'],
-            shards: ['Ability Haste', 'Move Speed', 'Flat Health'],
-        };
-    }
-    if (r === 'Grasp of the Undying') {
-        return {
-            primaryStyle: 'Resolve',
-            keystone: 'Grasp of the Undying',
-            primaryRunes: ['Demolish', 'Second Wind', 'Overgrowth'],
-            secondaryStyle: 'Precision',
-            secondaryRunes: ['Triumph', 'Legend: Alacrity'],
-            shards: ['Attack Speed', 'Adaptive Force', 'Scaling Health'],
-        };
-    }
-    if (r === 'Summon Aery') {
-        return {
-            primaryStyle: 'Sorcery',
-            keystone: 'Summon Aery',
-            primaryRunes: ['Manaflow Band', 'Transcendence', 'Scorch'],
-            secondaryStyle: 'Inspiration',
-            secondaryRunes: ['Biscuit Delivery', 'Cosmic Insight'],
-            shards: ['Ability Haste', 'Adaptive Force', 'Flat Health'],
-        };
-    }
-    if (r === 'Guardian') {
-        return {
-            primaryStyle: 'Resolve',
-            keystone: 'Guardian',
-            primaryRunes: ['Font of Life', 'Conditioning', 'Revitalize'],
-            secondaryStyle: 'Inspiration',
-            secondaryRunes: ['Biscuit Delivery', 'Cosmic Insight'],
-            shards: ['Ability Haste', 'Armor', 'Flat Health'],
-        };
-    }
-    return {
-        primaryStyle: 'Precision',
-        keystone: r || 'Conqueror',
-        primaryRunes: ['Triumph', 'Legend: Haste', 'Last Stand'],
-        secondaryStyle: 'Resolve',
-        secondaryRunes: ['Second Wind', 'Overgrowth'],
-        shards: ['Adaptive Force', 'Adaptive Force', 'Scaling Health'],
-    };
-}
+// Name -> icon url from the current patch's Data Dragon assets (spells; runes and rune styles share runeMap).
+const byName = (map) => Object.fromEntries(Object.values(map ?? {}).map((v) => [v.name, v.img]));
 
 function formatDuration(sec) {
     if (!sec) return '00:00';
@@ -241,7 +38,7 @@ function formatDuration(sec) {
 }
 
 // ── Compact Player Row Component for Split Screen (No empty items) ──
-function PlayerRow({ player, isBlue, isTarget, onInspectPlayer, onInspectRunes }) {
+function PlayerRow({ player, isBlue, isTarget, icons, onInspectPlayer, onInspectRunes }) {
     const champImgUrl = champIcon(player.champ);
 
     return (
@@ -249,13 +46,13 @@ function PlayerRow({ player, isBlue, isTarget, onInspectPlayer, onInspectRunes }
             onClick={() => onInspectPlayer?.(player)}
             className={`group relative flex items-center justify-between gap-3 rounded-2xl border p-2.5 sm:px-3.5 sm:py-2.5 transition duration-150 cursor-pointer ${
                 isTarget || player.isYou
-                    ? 'border-accent bg-accent/[0.09] shadow-[0_0_24px_rgba(94,225,255,0.2)] ring-1 ring-accent/60'
-                    : 'border-white/[0.07] bg-white/[0.02] hover:border-white/20 hover:bg-white/[0.05]'
+                    ? 'border-accent bg-accent/[0.09] shadow-[0_0_24px_color-mix(in_oklab,var(--color-accent)_20%,transparent)] ring-1 ring-accent/60'
+                    : 'border-fg/[0.07] bg-fg/[0.02] hover:border-fg/20 hover:bg-fg/[0.05]'
             }`}
         >
             {/* Section 1: Role & Champion Avatar */}
             <div className="flex items-center gap-2.5 shrink-0">
-                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black/50 border border-white/10" title={`Role: ${player.role}`}>
+                <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-black/50 border border-fg/10" title={`Role: ${player.role}`}>
                     <RoleIcon role={player.role} className="h-4 w-4" />
                 </div>
 
@@ -267,8 +64,8 @@ function PlayerRow({ player, isBlue, isTarget, onInspectPlayer, onInspectRunes }
                     }}
                     title={`Go to champion page for ${player.champ}`}
                 >
-                    <Tile label={player.champ} src={champImgUrl} className="h-11 w-11 !rounded-xl border border-white/15 transition group-hover/champ:scale-105 group-hover/champ:border-accent" />
-                    <span className={`absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded text-[9px] font-bold shadow ${isBlue ? 'bg-sky-500 text-ink' : 'bg-rose-500 text-white'}`}>
+                    <Tile label={player.champ} src={champImgUrl} className="h-11 w-11 !rounded-xl border border-fg/15 transition group-hover/champ:scale-105 group-hover/champ:border-accent" />
+                    <span className={`absolute -bottom-1 -right-1 grid h-4 w-4 place-items-center rounded text-[9px] font-bold text-ink shadow ${isBlue ? 'bg-win' : 'bg-loss'}`}>
                         {player.role ? player.role[0].toUpperCase() : '?'}
                     </span>
                 </div>
@@ -277,38 +74,37 @@ function PlayerRow({ player, isBlue, isTarget, onInspectPlayer, onInspectRunes }
             {/* Section 2: Player Details & Rank */}
             <div className="min-w-0 flex-1 truncate">
                 <div className="flex items-center gap-1.5 truncate">
-                    <span className={`text-sm font-bold truncate ${isTarget || player.isYou ? 'text-accent' : 'text-white'}`} title={player.name}>
+                    <span className={`text-sm font-bold truncate ${isTarget || player.isYou ? 'text-accent' : 'text-fg'}`} title={player.name}>
                         {player.name}
                     </span>
-                    <span className="text-[11px] text-white/40 shrink-0">#{player.tag}</span>
+                    <span className="text-[11px] text-fg/40 shrink-0">#{player.tag}</span>
                     {(isTarget || player.isYou) && (
                         <span className="rounded bg-accent/25 px-1.5 py-0.2 text-[8px] font-bold uppercase text-accent tracking-wider shrink-0">
                             {player.isYou ? 'YOU' : 'SEARCHED'}
                         </span>
                     )}
                 </div>
-                <div className="flex items-center gap-1.5 text-xs text-white/50 mt-0.5 truncate">
+                <div className="flex items-center gap-1.5 text-xs text-fg/50 mt-0.5 truncate">
                     <span
                         onClick={(e) => {
                             e.stopPropagation();
                             navigate(`/champions/${encodeURIComponent(champId(player.champ))}`);
                         }}
-                        className="font-semibold text-white/85 transition hover:text-accent hover:underline cursor-pointer"
+                        className="font-semibold text-fg/85 transition hover:text-accent hover:underline cursor-pointer"
                         title={`Go to champion page for ${player.champ}`}
                     >
                         {player.champ}
                     </span>
                     <span>·</span>
-                    <span className="font-medium text-amber-300 truncate">{player.rank} {player.lp ? `(${player.lp} LP)` : ''}</span>
+                    <span className="flex min-w-0 items-center gap-1 font-medium text-amber-300"><RankCrest tier={player.rank} className="h-4 w-4" /><span className="truncate">{player.rank} {player.lp ? `(${player.lp} LP)` : ''}</span></span>
                 </div>
             </div>
 
             {/* Section 3: Summoner Spells & Keystone */}
             <div className="flex shrink-0 items-center justify-center gap-1.5">
                 <div className="flex flex-col gap-1 items-center justify-center">
-                    {(player.spells || ['Flash', 'Teleport']).map((sp, idx) => (
-                        <img key={idx} src={SPELL_ICONS[sp] || SPELL_ICONS.Flash} alt={sp} title={`Spell: ${sp}`}
-                             className="h-4.5 w-4.5 rounded border border-white/20 object-cover shadow-sm transition hover:scale-110" />
+                    {(player.spells ?? []).map((sp, idx) => (
+                        <Tile key={idx} label={sp} src={icons.spell[sp]} className="h-4.5 w-4.5 !rounded text-[0px] shadow-sm transition hover:scale-110" />
                     ))}
                 </div>
                 <button
@@ -316,21 +112,24 @@ function PlayerRow({ player, isBlue, isTarget, onInspectPlayer, onInspectRunes }
                         e.stopPropagation();
                         onInspectRunes?.(player);
                     }}
-                    className="flex h-9 w-9 items-center justify-center rounded-full border border-white/20 bg-black/60 p-1 shadow-inner transition hover:scale-110 hover:border-accent hover:shadow-[0_0_12px_rgba(94,225,255,0.4)] cursor-pointer"
-                    title={`Click to inspect full rune page (${player.rune})`}
+                    disabled={!player.runePage}
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-fg/20 bg-black/60 p-1 shadow-inner transition enabled:cursor-pointer enabled:hover:scale-110 enabled:hover:border-accent enabled:hover:shadow-[0_0_12px_color-mix(in_oklab,var(--color-accent)_40%,transparent)] disabled:opacity-40"
+                    title={player.runePage ? `Click to inspect full rune page (${player.rune})` : 'Runes unavailable'}
                 >
-                    <img src={RUNE_ICONS[player.rune] || RUNE_ICONS.Conqueror} alt={player.rune}
-                         className="h-6 w-6 object-contain drop-shadow" />
+                    {player.runePage
+                        ? <Tile label={player.rune} src={icons.rune[player.rune]} className="h-6 w-6 !rounded-full !border-0 text-[0px] object-contain drop-shadow" />
+                        : <span className="text-[10px] text-fg/50">?</span>}
                 </button>
             </div>
 
             {/* Section 4: Win rate & Performance */}
             <div className="w-16 shrink-0 text-right">
-                <p className={`text-xs font-bold tabular-nums ${player.wr >= 50 ? 'text-sky-400' : 'text-rose-400'}`}>
-                    {player.wr}% WR
+                <p className={`text-xs font-bold tabular-nums ${!player.games ? 'text-fg/40' : player.wr >= 50 ? 'text-win' : 'text-loss'}`}
+                   title="Ranked win rate this season (all champions)">
+                    {player.games ? `${player.wr}% WR` : '–'}
                 </p>
-                <p className="text-[10px] text-white/40 tabular-nums">
-                    {player.games}g
+                <p className="text-[10px] text-fg/40 tabular-nums">
+                    {player.games ? `${player.games}g` : 'unranked'}
                 </p>
             </div>
         </div>
@@ -338,7 +137,7 @@ function PlayerRow({ player, isBlue, isTarget, onInspectPlayer, onInspectRunes }
 }
 
 // ── Live Game View (Split Screen Layout) ──
-function LiveGameView({ match, assets, searchedQuery, onInspectPlayer, onInspectRunes, onRefresh, isRefreshing }) {
+function LiveGameView({ match, icons, searchedQuery, onInspectPlayer, onInspectRunes, onRefresh, isRefreshing }) {
     const [seconds, setSeconds] = useState(match.gameTimeSeconds || 0);
 
     useEffect(() => {
@@ -370,38 +169,38 @@ function LiveGameView({ match, assets, searchedQuery, onInspectPlayer, onInspect
     const rightIsBlue = searchedInRed;
 
     return (
-        <Glass className="overflow-hidden border border-white/15 p-5 sm:p-6 shadow-2xl">
+        <Glass className="overflow-hidden border border-fg/15 p-5 sm:p-6 shadow-2xl">
             {/* Match Header Bar */}
-            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-5">
+            <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-fg/10 pb-5">
                 <div className="flex items-center gap-3">
                     <span className="relative flex h-3.5 w-3.5">
                         <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
                         <span className="relative inline-flex h-3.5 w-3.5 rounded-full bg-emerald-500 shadow-[0_0_12px_#10b981]" />
                     </span>
                     <div>
-                        <h2 className="font-display text-xl font-bold tracking-tight text-white flex items-center gap-2">
+                        <h2 className="font-display text-xl font-bold tracking-tight text-fg flex items-center gap-2">
                             <span>{match.mode || 'Ranked Solo/Duo'}</span>
-                            <span className="rounded-md border border-white/15 bg-white/[0.06] px-2 py-0.5 text-xs font-semibold text-white/70">
+                            <span className="rounded-md border border-fg/15 bg-fg/[0.06] px-2 py-0.5 text-xs font-semibold text-fg/70">
                                 {match.region || 'EUW'}
                             </span>
                         </h2>
                         {match.tier && (
-                            <p className="text-xs text-white/50">
-                                Average Match MMR: <span className="font-semibold text-amber-300">{match.tier}{match.avgLp != null ? ` (${match.avgLp} LP)` : ''}</span>
+                            <p className="text-xs text-fg/50">
+                                Average rank: <span className="font-semibold text-amber-300">{match.tier}{match.avgLp != null ? ` (${match.avgLp} LP)` : ''}</span>
                             </p>
                         )}
                     </div>
                 </div>
 
                 <div className="flex items-center gap-4">
-                    <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-black/40 px-3.5 py-1.5 text-sm font-semibold tabular-nums text-white">
+                    <div className="flex items-center gap-2 rounded-xl border border-fg/10 bg-black/40 px-3.5 py-1.5 text-sm font-semibold tabular-nums text-fg">
                         <Clock size={15} className="text-accent" />
                         <span>{match.phase === 'champ_select' ? 'Champ Select' : formatDuration(seconds)}</span>
                     </div>
 
                     {onRefresh && (
                         <button onClick={onRefresh} disabled={isRefreshing}
-                                className="flex items-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-xs font-semibold text-white/80 transition hover:bg-white/10 hover:text-white disabled:opacity-50">
+                                className="flex items-center gap-1.5 rounded-xl border border-fg/10 bg-fg/[0.04] px-3 py-1.5 text-xs font-semibold text-fg/80 transition hover:bg-fg/10 hover:text-fg disabled:opacity-50">
                             <RefreshCw size={13} className={isRefreshing ? 'animate-spin' : ''} />
                             <span>Refresh</span>
                         </button>
@@ -413,10 +212,10 @@ function LiveGameView({ match, assets, searchedQuery, onInspectPlayer, onInspect
             <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
                 {/* LEFT TEAM: Searched Player's Team */}
                 <div className="space-y-3">
-                    <div className={`flex items-center justify-between border-b pb-2 ${leftIsBlue ? 'border-sky-500/25' : 'border-rose-500/25'}`}>
+                    <div className={`flex items-center justify-between border-b pb-2 ${leftIsBlue ? 'border-win/25' : 'border-loss/25'}`}>
                         <div className="flex items-center gap-2">
-                            <span className={`h-2.5 w-2.5 rounded-full ${leftIsBlue ? 'bg-sky-400 shadow-[0_0_8px_#38bdf8]' : 'bg-rose-400 shadow-[0_0_8px_#fb7185]'}`} />
-                            <span className={`font-display text-sm font-bold uppercase tracking-wider ${leftIsBlue ? 'text-sky-400' : 'text-rose-400'}`}>
+                            <span className={`h-2.5 w-2.5 rounded-full ${leftIsBlue ? 'bg-win shadow-[0_0_8px_var(--color-win)]' : 'bg-loss shadow-[0_0_8px_var(--color-loss)]'}`} />
+                            <span className={`font-display text-sm font-bold uppercase tracking-wider ${leftIsBlue ? 'text-win' : 'text-loss'}`}>
                                 {leftIsBlue ? 'Blue Team' : 'Red Team'}
                             </span>
                             {(searchedInBlue || searchedInRed) && (
@@ -425,7 +224,7 @@ function LiveGameView({ match, assets, searchedQuery, onInspectPlayer, onInspect
                                 </span>
                             )}
                         </div>
-                        <span className="text-xs text-white/40">5 Champions</span>
+                        <span className="text-xs text-fg/40">5 Champions</span>
                     </div>
 
                     <div className="space-y-2">
@@ -435,7 +234,7 @@ function LiveGameView({ match, assets, searchedQuery, onInspectPlayer, onInspect
                                 player={p}
                                 isBlue={leftIsBlue}
                                 isTarget={isSearched(p)}
-                                assets={assets}
+                                icons={icons}
                                 onInspectPlayer={onInspectPlayer}
                                 onInspectRunes={onInspectRunes}
                             />
@@ -445,17 +244,17 @@ function LiveGameView({ match, assets, searchedQuery, onInspectPlayer, onInspect
 
                 {/* RIGHT TEAM: Opposing Team */}
                 <div className="space-y-3">
-                    <div className={`flex items-center justify-between border-b pb-2 ${rightIsBlue ? 'border-sky-500/25' : 'border-rose-500/25'}`}>
+                    <div className={`flex items-center justify-between border-b pb-2 ${rightIsBlue ? 'border-win/25' : 'border-loss/25'}`}>
                         <div className="flex items-center gap-2">
-                            <span className={`h-2.5 w-2.5 rounded-full ${rightIsBlue ? 'bg-sky-400 shadow-[0_0_8px_#38bdf8]' : 'bg-rose-400 shadow-[0_0_8px_#fb7185]'}`} />
-                            <span className={`font-display text-sm font-bold uppercase tracking-wider ${rightIsBlue ? 'text-sky-400' : 'text-rose-400'}`}>
+                            <span className={`h-2.5 w-2.5 rounded-full ${rightIsBlue ? 'bg-win shadow-[0_0_8px_var(--color-win)]' : 'bg-loss shadow-[0_0_8px_var(--color-loss)]'}`} />
+                            <span className={`font-display text-sm font-bold uppercase tracking-wider ${rightIsBlue ? 'text-win' : 'text-loss'}`}>
                                 {rightIsBlue ? 'Blue Team' : 'Red Team'}
                             </span>
-                            <span className="rounded bg-white/10 px-2 py-0.5 text-[10px] font-bold text-white/50 uppercase tracking-wider">
+                            <span className="rounded bg-fg/10 px-2 py-0.5 text-[10px] font-bold text-fg/50 uppercase tracking-wider">
                                 Enemy Team
                             </span>
                         </div>
-                        <span className="text-xs text-white/40">5 Champions</span>
+                        <span className="text-xs text-fg/40">5 Champions</span>
                     </div>
 
                     <div className="space-y-2">
@@ -465,7 +264,7 @@ function LiveGameView({ match, assets, searchedQuery, onInspectPlayer, onInspect
                                 player={p}
                                 isBlue={rightIsBlue}
                                 isTarget={isSearched(p)}
-                                assets={assets}
+                                icons={icons}
                                 onInspectPlayer={onInspectPlayer}
                                 onInspectRunes={onInspectRunes}
                             />
@@ -478,76 +277,80 @@ function LiveGameView({ match, assets, searchedQuery, onInspectPlayer, onInspect
 }
 
 // ── Player Inspect Modal ──
-function PlayerModal({ player, onClose, onSearchProfile, onInspectRunes }) {
+function PlayerModal({ player, icons, onClose, onSearchProfile, onInspectRunes }) {
     if (!player) return null;
     return (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/75 p-4 backdrop-blur-sm" onClick={onClose}>
-            <div className="w-full max-w-lg rounded-2xl border border-white/15 bg-ink p-6 shadow-2xl animate-rise" onClick={(e) => e.stopPropagation()}>
-                <div className="flex items-center gap-3 border-b border-white/10 pb-4">
+            <div className="w-full max-w-lg rounded-2xl border border-fg/15 bg-ink p-6 shadow-2xl animate-rise" onClick={(e) => e.stopPropagation()}>
+                <div className="flex items-center gap-3 border-b border-fg/10 pb-4">
                     <div className="cursor-pointer group/av"
                          onClick={() => { navigate(`/champions/${encodeURIComponent(champId(player.champ))}`); onClose(); }}
                          title={`Go to champion page for ${player.champ}`}>
                         <Tile label={player.champ} src={champIcon(player.champ)} className="h-14 w-14 !rounded-xl transition group-hover/av:scale-105 group-hover/av:border-accent" />
                     </div>
                     <div>
-                        <h3 className="font-display text-xl font-bold text-white flex items-center gap-2">
-                            {player.name} <span className="text-sm font-normal text-white/40">#{player.tag}</span>
+                        <h3 className="font-display text-xl font-bold text-fg flex items-center gap-2">
+                            {player.name} <span className="text-sm font-normal text-fg/40">#{player.tag}</span>
                         </h3>
-                        <p className="text-xs text-white/50">
+                        <p className="text-xs text-fg/50">
                             <span className="font-semibold text-accent cursor-pointer hover:underline"
                                   onClick={() => { navigate(`/champions/${encodeURIComponent(champId(player.champ))}`); onClose(); }}
                                   title={`Go to champion page for ${player.champ}`}>
                                 {player.champ}
                             </span>
-                            <span> · {player.rank} ({player.lp} LP)</span>
+                            <span> · {player.rank}{player.lp != null ? ` (${player.lp} LP)` : ''}</span>
                         </p>
                     </div>
-                    <button onClick={onClose} className="ml-auto rounded-lg bg-white/10 px-2.5 py-1 text-xs hover:bg-white/20">✕</button>
+                    <button onClick={onClose} className="ml-auto rounded-lg bg-fg/10 px-2.5 py-1 text-xs hover:bg-fg/20">✕</button>
                 </div>
 
                 <div className="mt-4 space-y-4">
                     {/* Spells & Runes */}
                     <div>
                         <div className="mb-2 flex items-center justify-between">
-                            <p className="text-xs font-semibold uppercase tracking-wider text-white/40">Spells & Keystone</p>
-                            <button onClick={() => { onClose(); onInspectRunes?.(player); }}
-                                    className="text-[11px] font-semibold text-accent hover:underline flex items-center gap-1">
-                                <Sparkles size={12} /> View Full Rune Page →
-                            </button>
+                            <p className="text-xs font-semibold uppercase tracking-wider text-fg/40">Spells & Keystone</p>
+                            {player.runePage && (
+                                <button onClick={() => { onClose(); onInspectRunes?.(player); }}
+                                        className="text-[11px] font-semibold text-accent hover:underline flex items-center gap-1">
+                                    <Sparkles size={12} /> View Full Rune Page →
+                                </button>
+                            )}
                         </div>
                         <div className="flex items-center gap-3">
                             <div className="flex gap-1.5">
                                 {player.spells?.map((sp, i) => (
-                                    <div key={i} className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] p-1.5">
-                                        <img src={SPELL_ICONS[sp] || SPELL_ICONS.Flash} alt={sp} className="h-6 w-6 rounded" />
-                                        <span className="text-xs text-white/80 font-medium">{sp}</span>
+                                    <div key={i} className="flex items-center gap-1.5 rounded-lg border border-fg/10 bg-fg/[0.04] p-1.5">
+                                        <Tile label={sp} src={icons.spell[sp]} className="h-6 w-6 !rounded text-[0px]" />
+                                        <span className="text-xs text-fg/80 font-medium">{sp}</span>
                                     </div>
                                 ))}
                             </div>
-                            <div onClick={() => { onClose(); onInspectRunes?.(player); }}
-                                 className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] p-1.5 cursor-pointer hover:border-accent hover:bg-accent/10 transition group"
-                                 title="Click to view full rune page">
-                                <img src={RUNE_ICONS[player.rune] || RUNE_ICONS.Conqueror} alt={player.rune} className="h-6 w-6 rounded-full" />
-                                <span className="text-xs text-white/80 font-medium">{player.rune}</span>
-                                <span className="text-[10px] text-accent font-semibold ml-1">Runes ↗</span>
-                            </div>
+                            {player.runePage ? (
+                                <div onClick={() => { onClose(); onInspectRunes?.(player); }}
+                                     className="flex items-center gap-1.5 rounded-lg border border-fg/10 bg-fg/[0.04] p-1.5 cursor-pointer hover:border-accent hover:bg-accent/10 transition group"
+                                     title="Click to view full rune page">
+                                    <Tile label={player.rune} src={icons.rune[player.rune]} className="h-6 w-6 !rounded-full text-[0px]" />
+                                    <span className="text-xs text-fg/80 font-medium">{player.rune}</span>
+                                    <span className="text-[10px] text-accent font-semibold ml-1">Runes ↗</span>
+                                </div>
+                            ) : <span className="text-xs text-fg/45">Runes unavailable</span>}
                         </div>
                     </div>
 
                     {/* Champion Mastery / Winrate */}
-                    <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3 flex items-center justify-between">
+                    <div className="rounded-xl border border-fg/10 bg-fg/[0.03] p-3 flex items-center justify-between">
                         <div>
-                            <p className="text-xs text-white/40">Performance on {player.champ}</p>
-                            <p className="text-base font-bold text-white">{player.wr}% Win Rate</p>
+                            <p className="text-xs text-fg/40">Ranked win rate (season, all champions)</p>
+                            <p className="text-base font-bold text-fg">{player.games ? `${player.wr}%` : '–'}</p>
                         </div>
                         <div className="text-right">
-                            <p className="text-xs text-white/40">Total Games</p>
-                            <p className="text-base font-bold text-white">{player.games} matches</p>
+                            <p className="text-xs text-fg/40">Ranked games</p>
+                            <p className="text-base font-bold text-fg">{player.games ?? 0}</p>
                         </div>
                     </div>
 
                     <button onClick={() => { onSearchProfile?.(player); onClose(); }}
-                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 font-semibold text-ink transition hover:bg-white">
+                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent px-4 py-2.5 font-semibold text-ink transition hover:bg-fg">
                         <ExternalLink size={16} /> View Full Profile History
                     </button>
                 </div>
@@ -557,45 +360,45 @@ function PlayerModal({ player, onClose, onSearchProfile, onInspectRunes }) {
 }
 
 // ── Complete League of Legends Rune Page Modal ──
-function RunePageModal({ player, onClose }) {
-    if (!player) return null;
-    const runePage = resolveRunePage(player);
+function RunePageModal({ player, icons, onClose }) {
+    const runePage = player?.runePage;
+    if (!runePage) return null;
     const primColor = STYLE_COLORS[runePage.primaryStyle] || STYLE_COLORS.Precision;
     const secColor = STYLE_COLORS[runePage.secondaryStyle] || STYLE_COLORS.Resolve;
 
     return (
         <div className="fixed inset-0 z-50 grid place-items-center bg-black/85 p-4 backdrop-blur-md" onClick={onClose}>
-            <div className="w-full max-w-2xl rounded-3xl border border-white/15 bg-ink p-6 shadow-2xl animate-rise"
+            <div className="w-full max-w-2xl rounded-3xl border border-fg/15 bg-ink p-6 shadow-2xl animate-rise"
                  onClick={(e) => e.stopPropagation()}>
                 {/* Modal Header */}
-                <div className="flex items-center justify-between border-b border-white/10 pb-4">
+                <div className="flex items-center justify-between border-b border-fg/10 pb-4">
                     <div className="flex items-center gap-3.5">
                         <div className="cursor-pointer group/av"
                              onClick={() => { navigate(`/champions/${encodeURIComponent(champId(player.champ))}`); onClose(); }}
                              title={`Go to champion page for ${player.champ}`}>
-                            <Tile label={player.champ} src={champIcon(player.champ)} className="h-14 w-14 !rounded-2xl border border-white/20 transition group-hover/av:scale-105 group-hover/av:border-accent" />
+                            <Tile label={player.champ} src={champIcon(player.champ)} className="h-14 w-14 !rounded-2xl border border-fg/20 transition group-hover/av:scale-105 group-hover/av:border-accent" />
                         </div>
                         <div>
                             <div className="flex items-center gap-2">
-                                <h3 className="font-display text-xl font-bold text-white">
+                                <h3 className="font-display text-xl font-bold text-fg">
                                     {player.name}
                                 </h3>
-                                <span className="text-xs text-white/40">#{player.tag}</span>
+                                <span className="text-xs text-fg/40">#{player.tag}</span>
                             </div>
-                            <p className="text-xs text-white/60 mt-0.5 flex items-center gap-2">
+                            <p className="text-xs text-fg/60 mt-0.5 flex items-center gap-2">
                                 <span className="cursor-pointer font-semibold text-accent hover:underline"
                                       onClick={() => { navigate(`/champions/${encodeURIComponent(champId(player.champ))}`); onClose(); }}
                                       title={`Go to champion page for ${player.champ}`}>
                                     {player.champ}
                                 </span>
                                 <span>·</span>
-                                <span className="font-medium text-amber-300">{player.rank}</span>
+                                <span className="inline-flex items-center gap-1 font-medium text-amber-300"><RankCrest tier={player.rank} className="h-4 w-4" />{player.rank}</span>
                                 <span>·</span>
-                                <span className="text-white/85 font-medium">Full Rune Page</span>
+                                <span className="text-fg/85 font-medium">Full Rune Page</span>
                             </p>
                         </div>
                     </div>
-                    <button onClick={onClose} className="rounded-xl bg-white/10 p-2 text-white/60 hover:bg-white/20 hover:text-white transition">
+                    <button onClick={onClose} className="rounded-xl bg-fg/10 p-2 text-fg/60 hover:bg-fg/20 hover:text-fg transition">
                         ✕
                     </button>
                 </div>
@@ -604,36 +407,35 @@ function RunePageModal({ player, onClose }) {
                 <div className="mt-5 grid grid-cols-1 md:grid-cols-2 gap-5">
                     {/* Primary Tree */}
                     <div className={`rounded-2xl border ${primColor.border} ${primColor.bg} p-4.5 space-y-4`}>
-                        <div className="flex items-center gap-2.5 border-b border-white/10 pb-2.5">
-                            <img src={STYLE_ICONS[runePage.primaryStyle]} alt={runePage.primaryStyle} className="h-7 w-7 object-contain" />
+                        <div className="flex items-center gap-2.5 border-b border-fg/10 pb-2.5">
+                            <Tile label={runePage.primaryStyle ?? '?'} src={icons.rune[runePage.primaryStyle]} className="h-7 w-7 !rounded-full !border-0 text-[0px] object-contain" />
                             <div>
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">Primary Path</span>
+                                <span className="text-[10px] font-bold uppercase tracking-wider text-fg/50">Primary Path</span>
                                 <h4 className={`text-base font-bold ${primColor.text}`}>{runePage.primaryStyle}</h4>
                             </div>
                         </div>
 
                         {/* Keystone */}
-                        <div className="flex items-center gap-3.5 rounded-xl border border-white/15 bg-black/40 p-3">
+                        <div className="flex items-center gap-3.5 rounded-xl border border-fg/15 bg-black/40 p-3">
                             <div className="relative grid h-14 w-14 shrink-0 place-items-center rounded-full border-2 border-amber-400/60 bg-black/70 shadow-[0_0_15px_rgba(251,191,36,0.25)]">
-                                <img src={RUNE_ICONS[runePage.keystone] || RUNE_ICONS.Conqueror} alt={runePage.keystone}
-                                     className="h-10 w-10 object-contain drop-shadow" />
+                                <Tile label={runePage.keystone ?? '?'} src={icons.rune[runePage.keystone]} className="h-10 w-10 !rounded-full !border-0 object-contain drop-shadow" />
                             </div>
                             <div>
                                 <span className="text-[10px] font-bold uppercase tracking-wider text-amber-400">Keystone Rune</span>
-                                <p className="text-base font-bold text-white">{runePage.keystone}</p>
+                                <p className="text-base font-bold text-fg">{runePage.keystone}</p>
                             </div>
                         </div>
 
                         {/* Minor Runes */}
                         <div className="space-y-2">
                             {runePage.primaryRunes.map((runeName, idx) => (
-                                <div key={idx} className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">
-                                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-black/50 border border-white/15">
-                                        <img src={ALL_RUNE_ICONS[runeName] || RUNE_ICONS.Conqueror} alt={runeName} className="h-6 w-6 object-contain" />
+                                <div key={idx} className="flex items-center gap-3 rounded-xl border border-fg/[0.08] bg-fg/[0.03] px-3 py-2">
+                                    <div className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-black/50 border border-fg/15">
+                                        <Tile label={runeName} src={icons.rune[runeName]} className="h-6 w-6 !rounded-full !border-0 text-[0px] object-contain" />
                                     </div>
                                     <div>
-                                        <span className="text-[9px] uppercase tracking-wider text-white/40">Slot {idx + 1}</span>
-                                        <p className="text-sm font-semibold text-white/90">{runeName}</p>
+                                        <span className="text-[9px] uppercase tracking-wider text-fg/40">Slot {idx + 1}</span>
+                                        <p className="text-sm font-semibold text-fg/90">{runeName}</p>
                                     </div>
                                 </div>
                             ))}
@@ -643,23 +445,23 @@ function RunePageModal({ player, onClose }) {
                     {/* Secondary Tree & Stat Shards */}
                     <div className="space-y-4">
                         <div className={`rounded-2xl border ${secColor.border} ${secColor.bg} p-4.5 space-y-3`}>
-                            <div className="flex items-center gap-2.5 border-b border-white/10 pb-2">
-                                <img src={STYLE_ICONS[runePage.secondaryStyle]} alt={runePage.secondaryStyle} className="h-6 w-6 object-contain" />
+                            <div className="flex items-center gap-2.5 border-b border-fg/10 pb-2">
+                                <Tile label={runePage.secondaryStyle ?? '?'} src={icons.rune[runePage.secondaryStyle]} className="h-6 w-6 !rounded-full !border-0 text-[0px] object-contain" />
                                 <div>
-                                    <span className="text-[10px] font-bold uppercase tracking-wider text-white/50">Secondary Path</span>
+                                    <span className="text-[10px] font-bold uppercase tracking-wider text-fg/50">Secondary Path</span>
                                     <h4 className={`text-sm font-bold ${secColor.text}`}>{runePage.secondaryStyle}</h4>
                                 </div>
                             </div>
 
                             <div className="space-y-2">
                                 {runePage.secondaryRunes.map((runeName, idx) => (
-                                    <div key={idx} className="flex items-center gap-3 rounded-xl border border-white/[0.08] bg-white/[0.03] px-3 py-2">
-                                        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-black/50 border border-white/15">
-                                            <img src={ALL_RUNE_ICONS[runeName] || RUNE_ICONS.Conqueror} alt={runeName} className="h-5 w-5 object-contain" />
+                                    <div key={idx} className="flex items-center gap-3 rounded-xl border border-fg/[0.08] bg-fg/[0.03] px-3 py-2">
+                                        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-black/50 border border-fg/15">
+                                            <Tile label={runeName} src={icons.rune[runeName]} className="h-5 w-5 !rounded-full !border-0 text-[0px] object-contain" />
                                         </div>
                                         <div>
-                                            <span className="text-[9px] uppercase tracking-wider text-white/40">Secondary {idx + 1}</span>
-                                            <p className="text-xs font-semibold text-white/90">{runeName}</p>
+                                            <span className="text-[9px] uppercase tracking-wider text-fg/40">Secondary {idx + 1}</span>
+                                            <p className="text-xs font-semibold text-fg/90">{runeName}</p>
                                         </div>
                                     </div>
                                 ))}
@@ -667,14 +469,14 @@ function RunePageModal({ player, onClose }) {
                         </div>
 
                         {/* Stat Shards */}
-                        <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-4.5">
-                            <span className="text-[10px] font-bold uppercase tracking-wider text-white/40 mb-2 block">Stat Shards</span>
+                        <div className="rounded-2xl border border-fg/10 bg-fg/[0.02] p-4.5">
+                            <span className="text-[10px] font-bold uppercase tracking-wider text-fg/40 mb-2 block">Stat Shards</span>
                             <div className="grid grid-cols-3 gap-2">
                                 {runePage.shards.map((shard, idx) => (
-                                    <div key={idx} className="flex flex-col items-center gap-1 rounded-xl border border-white/[0.08] bg-black/40 p-2 text-center"
+                                    <div key={idx} className="flex flex-col items-center gap-1 rounded-xl border border-fg/[0.08] bg-black/40 p-2 text-center"
                                          title={shard}>
-                                        <img src={ALL_RUNE_ICONS[shard] || ALL_RUNE_ICONS['Adaptive Force']} alt={shard} className="h-6 w-6 object-contain" />
-                                        <span className="text-[10px] font-medium text-white/70 line-clamp-1">{shard}</span>
+                                        <Tile label={shard} src={shardIcon(shard)} className="h-6 w-6 !rounded-full !border-0 text-[0px] object-contain" />
+                                        <span className="text-[10px] font-medium text-fg/70 line-clamp-1">{shard}</span>
                                     </div>
                                 ))}
                             </div>
@@ -683,13 +485,13 @@ function RunePageModal({ player, onClose }) {
                 </div>
 
                 {/* Footer Actions */}
-                <div className="mt-5 flex items-center justify-between border-t border-white/10 pt-4">
+                <div className="mt-5 flex items-center justify-between border-t border-fg/10 pt-4">
                     <button onClick={() => { navigate(`/champions/${encodeURIComponent(champId(player.champ))}`); onClose(); }}
                             className="flex items-center gap-2 text-xs font-semibold text-accent hover:underline">
                         <Sparkles size={14} /> View all builds and popular runes for {player.champ}
                     </button>
                     <button onClick={onClose}
-                            className="rounded-xl bg-white/10 px-4 py-2 text-xs font-semibold text-white hover:bg-white/20 transition">
+                            className="rounded-xl bg-fg/10 px-4 py-2 text-xs font-semibold text-fg hover:bg-fg/20 transition">
                         Close
                     </button>
                 </div>
@@ -702,6 +504,7 @@ export default function LiveGame({ summoner, onSearch }) {
     const [searchName, setSearchName] = useState('');
     const [region, setRegion] = useState(summoner?.region || 'EUNE');
     const [assets, setAssets] = useState(null);
+    const icons = useMemo(() => ({ spell: byName(assets?.spellMap), rune: byName(assets?.runeMap) }), [assets]);
     const [inspectingPlayer, setInspectingPlayer] = useState(null);
     const [inspectingRunePlayer, setInspectingRunePlayer] = useState(null);
 
@@ -752,7 +555,7 @@ export default function LiveGame({ summoner, onSearch }) {
     return (
         <div className="mx-auto max-w-7xl px-4 py-8">
             {/* Header */}
-            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-white/[0.08] pb-6">
+            <div className="mb-8 flex flex-wrap items-center justify-between gap-4 border-b border-fg/[0.08] pb-6">
                 <div>
                     <div className="flex items-center gap-2.5">
                         <Radio size={26} className="text-accent animate-pulse" />
@@ -760,7 +563,7 @@ export default function LiveGame({ summoner, onSearch }) {
                             <span className="text-shine">Live</span> <span className="text-accent-shine">Spectator.</span>
                         </h1>
                     </div>
-                    <p className="mt-1.5 text-sm text-white/50">
+                    <p className="mt-1.5 text-sm text-fg/50">
                         Real-time active game spectator directly from Riot API. Split-team view with full runes and match stats.
                     </p>
                 </div>
@@ -784,19 +587,19 @@ export default function LiveGame({ summoner, onSearch }) {
             {/* Centered Search Hero Bar */}
             <div className="mb-8 mx-auto max-w-2xl">
                 <form onSubmit={handleSearch}
-                      className="flex items-center gap-2 rounded-2xl border border-white/[0.12] bg-white/[0.04] p-2 pl-4 shadow-xl backdrop-blur-md transition focus-within:border-accent/60 focus-within:shadow-[0_0_30px_rgba(94,225,255,0.15)]">
-                    <Search size={18} className="text-white/40 shrink-0" />
+                      className="flex items-center gap-2 rounded-2xl border border-fg/[0.12] bg-fg/[0.04] p-2 pl-4 shadow-xl backdrop-blur-md transition focus-within:border-accent/60 focus-within:shadow-[0_0_30px_color-mix(in_oklab,var(--color-accent)_15%,transparent)]">
+                    <Search size={18} className="text-fg/40 shrink-0" />
                     <input
                         value={searchName}
                         onChange={(e) => setSearchName(e.target.value)}
                         placeholder="Search player's Riot ID (e.g. Lucaaaa#EUNE or Caps#EUW)"
-                        className="min-w-0 flex-1 bg-transparent py-2 text-sm text-white outline-none placeholder:text-white/35"
+                        className="min-w-0 flex-1 bg-transparent py-2 text-sm text-fg outline-none placeholder:text-fg/35"
                     />
                     <RegionSelect value={region} onChange={setRegion} options={REGION_LIST} />
                     <button
                         type="submit"
                         disabled={loading || !searchName.trim()}
-                        className="flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-ink shadow-[0_0_20px_rgba(94,225,255,0.4)] transition hover:bg-white active:scale-95 disabled:opacity-40"
+                        className="flex items-center gap-2 rounded-xl bg-accent px-5 py-2.5 text-xs font-bold text-ink shadow-[0_0_20px_color-mix(in_oklab,var(--color-accent)_40%,transparent)] transition hover:bg-fg active:scale-95 disabled:opacity-40"
                     >
                         {loading ? <Loader2 size={14} className="animate-spin" /> : <Search size={14} />}
                         <span>Check Live Game</span>
@@ -808,16 +611,16 @@ export default function LiveGame({ summoner, onSearch }) {
             {loading && !liveMatch ? (
                 <div className="flex flex-col items-center justify-center gap-3 rounded-3xl border border-accent/20 bg-accent/[0.04] p-12 text-center">
                     <Loader2 className="animate-spin text-accent" size={32} />
-                    <h3 className="font-display text-lg font-bold text-white">Checking Riot Spectator API...</h3>
-                    <p className="text-xs text-white/50 max-w-md">
-                        Fetching live active game for <strong className="text-white">{searchedId || searchName}</strong> on server <strong className="text-accent">{searchedRegion || region}</strong>.
+                    <h3 className="font-display text-lg font-bold text-fg">Checking Riot Spectator API...</h3>
+                    <p className="text-xs text-fg/50 max-w-md">
+                        Fetching live active game for <strong className="text-fg">{searchedId || searchName}</strong> on server <strong className="text-accent">{searchedRegion || region}</strong>.
                     </p>
                 </div>
             ) : liveMatch ? (
                 <div className="space-y-4">
                     <LiveGameView
                         match={liveMatch}
-                        assets={assets}
+                        icons={icons}
                         searchedQuery={searchedId}
                         onInspectPlayer={setInspectingPlayer}
                         onInspectRunes={setInspectingRunePlayer}
@@ -826,21 +629,21 @@ export default function LiveGame({ summoner, onSearch }) {
                     />
                 </div>
             ) : hasSearched ? (
-                <Glass className="p-10 text-center border-dashed border-white/15">
+                <Glass className="p-10 text-center border-dashed border-fg/15">
                     <AlertCircle size={36} className="mx-auto text-amber-400 mb-3" />
-                    <h3 className="font-display text-xl font-bold text-white">
+                    <h3 className="font-display text-xl font-bold text-fg">
                         {error ? 'Unable to Fetch Live Game' : 'No Active Game Found'}
                     </h3>
-                    <p className="text-sm text-white/55 max-w-md mx-auto mt-2">
+                    <p className="text-sm text-fg/55 max-w-md mx-auto mt-2">
                         {error
                             ? error
-                            : <>Player <strong className="text-white font-semibold">{searchedId}</strong> ({searchedRegion}) is not currently in an active game. Matches appear once the loading screen starts.</>
+                            : <>Player <strong className="text-fg font-semibold">{searchedId}</strong> ({searchedRegion}) is not currently in an active game. Matches appear once the loading screen starts.</>
                         }
                     </p>
                     <div className="mt-5 flex justify-center gap-3">
                         <button
                             onClick={() => searchLiveGame(searchedId, searchedRegion)}
-                            className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.05] px-4 py-2 text-xs font-semibold text-white hover:bg-white/10 transition"
+                            className="flex items-center gap-2 rounded-xl border border-fg/15 bg-fg/[0.05] px-4 py-2 text-xs font-semibold text-fg hover:bg-fg/10 transition"
                         >
                             <RefreshCw size={13} />
                             <span>Try Again</span>
@@ -848,10 +651,10 @@ export default function LiveGame({ summoner, onSearch }) {
                     </div>
                 </Glass>
             ) : (
-                <Glass className="p-12 text-center border-dashed border-white/15 max-w-2xl mx-auto">
-                    <Clock size={40} className="mx-auto text-white/20 mb-3" />
-                    <h3 className="font-display text-xl font-bold text-white">Enter a Riot ID to Spectate</h3>
-                    <p className="text-sm text-white/45 max-w-md mx-auto mt-2 leading-relaxed">
+                <Glass className="p-12 text-center border-dashed border-fg/15 max-w-2xl mx-auto">
+                    <Clock size={40} className="mx-auto text-fg/20 mb-3" />
+                    <h3 className="font-display text-xl font-bold text-fg">Enter a Riot ID to Spectate</h3>
+                    <p className="text-sm text-fg/45 max-w-md mx-auto mt-2 leading-relaxed">
                         To save API requests and prevent rate-limiting, live game queries are loaded lazily on demand.
                         Enter any player currently in a League of Legends match above (e.g. <span className="text-accent font-semibold">Lucaaaa#EUNE</span>) to inspect their live runes, spells, and team matchup in split view.
                     </p>
@@ -862,6 +665,7 @@ export default function LiveGame({ summoner, onSearch }) {
             {inspectingPlayer && (
                 <PlayerModal
                     player={inspectingPlayer}
+                    icons={icons}
                     onClose={() => setInspectingPlayer(null)}
                     onInspectRunes={setInspectingRunePlayer}
                     onSearchProfile={(p) => onSearch(`${p.name}#${p.tag}`, searchedRegion || region)}
@@ -872,6 +676,7 @@ export default function LiveGame({ summoner, onSearch }) {
             {inspectingRunePlayer && (
                 <RunePageModal
                     player={inspectingRunePlayer}
+                    icons={icons}
                     onClose={() => setInspectingRunePlayer(null)}
                 />
             )}

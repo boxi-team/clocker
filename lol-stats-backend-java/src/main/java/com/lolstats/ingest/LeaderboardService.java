@@ -9,7 +9,9 @@ import com.lolstats.riot.RiotClient;
 import com.lolstats.riot.RiotNotFoundException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -60,12 +62,22 @@ public class LeaderboardService {
             }
             ladder.sort(Comparator.comparingInt((JsonNode e) -> e.path("leaguePoints").asInt()).reversed());
 
+            // One query per tier (not one per player) for the players whose Riot ID we know and checked recently.
+            List<String> candidates = new ArrayList<>();
+            for (JsonNode e : ladder) {
+                String puuid = e.path("puuid").asText("");
+                if (!puuid.isEmpty()) candidates.add(puuid);
+                if (candidates.size() >= props.leaderboardSize() * 2) break; // room for accounts Riot no longer knows
+            }
+            Set<String> fresh = freshPlayers(candidates);
+
             List<Entry> top = new ArrayList<>();
             for (JsonNode e : ladder) {
                 if (top.size() >= props.leaderboardSize()) break;
                 String puuid = e.path("puuid").asText("");
                 if (puuid.isEmpty()) continue;
-                if (!db.exists("SELECT 1 FROM players WHERE puuid = ?", puuid)) {
+                if (!fresh.contains(puuid)) {
+                    // New player, or a name not checked for a week (Riot IDs can be renamed).
                     if (!storePlayer(region, puuid)) continue;
                     newPlayers++;
                 }
@@ -77,6 +89,17 @@ public class LeaderboardService {
             onProgress.update(++done, Domain.TIER_BUCKETS.size());
         }
         return new RefreshResult(done, players, newPlayers);
+    }
+
+    /** Of {@code puuids}, those stored with a Riot ID read from Riot in the last 7 days. */
+    private Set<String> freshPlayers(List<String> puuids) {
+        if (puuids.isEmpty()) return Set.of();
+        Set<String> out = new HashSet<>();
+        for (Map<String, Object> r : db.rows("SELECT puuid FROM players WHERE puuid = ANY(?::text[]) "
+                + "AND name_checked_at > now() - interval '7 days'", Db.textArray(puuids))) {
+            out.add(Db.s(r, "puuid"));
+        }
+        return out;
     }
 
     /** Saves Riot ID, level and icon of a player seen on the ladder. False if Riot no longer knows the account. */
@@ -94,7 +117,7 @@ public class LeaderboardService {
                 db.update("INSERT INTO players (puuid, region, game_name, tag_line, summoner_level, profile_icon_id) "
                                 + "VALUES (?,?,?,?,?,?) ON CONFLICT (puuid) DO UPDATE SET game_name = EXCLUDED.game_name, "
                                 + "tag_line = EXCLUDED.tag_line, summoner_level = EXCLUDED.summoner_level, "
-                                + "profile_icon_id = EXCLUDED.profile_icon_id",
+                                + "profile_icon_id = EXCLUDED.profile_icon_id, name_checked_at = now()",
                         puuid, region, gameName, tagLine,
                         summoner.path("summonerLevel").asInt(), summoner.path("profileIconId").asInt());
             });

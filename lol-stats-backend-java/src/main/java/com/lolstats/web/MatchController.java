@@ -10,6 +10,7 @@ import com.lolstats.common.Domain;
 import com.lolstats.common.Domain.QueueInfo;
 import com.lolstats.common.ErrorCode;
 import com.lolstats.common.Q;
+import com.lolstats.config.RiotLookupLimit;
 import com.lolstats.data.Catalog;
 import com.lolstats.ingest.MatchIngestService;
 import com.lolstats.ingest.Outcome;
@@ -29,8 +30,10 @@ public class MatchController {
     private final Db db;
     private final Catalog catalog;
     private final MatchIngestService ingest;
+    private final RiotLookupLimit riotLimit;
 
-    public MatchController(Db db, Catalog catalog, MatchIngestService ingest) {
+    public MatchController(Db db, Catalog catalog, MatchIngestService ingest, RiotLookupLimit riotLimit) {
+        this.riotLimit = riotLimit;
         this.db = db;
         this.catalog = catalog;
         this.ingest = ingest;
@@ -51,6 +54,7 @@ public class MatchController {
 
         Map<String, Object> match = load(id);
         if (match == null) {
+            riotLimit.check(); // unknown match: downloaded from Riot
             try {
                 if (ingest.ingestMatch(reg, id, "unranked") == Outcome.SKIPPED) {
                     throw new AppException(422, ErrorCode.UNSUPPORTED_MATCH,

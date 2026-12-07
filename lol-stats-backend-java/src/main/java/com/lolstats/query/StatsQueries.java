@@ -47,17 +47,6 @@ public class StatsQueries {
                 p.args()), "n");
     }
 
-    private Map<String, Integer> slotsByRole(Filter f) {
-        P p = new P();
-        Map<String, Integer> out = new HashMap<>();
-        for (Map<String, Object> r : db.rows(
-                "SELECT p.role, count(*)::int AS n FROM match_participants p WHERE "
-                        + String.join(" AND ", f.conditions(p, "p")) + " AND p.role IS NOT NULL GROUP BY p.role", p.args())) {
-            out.put(Db.s(r, "role"), Db.i(r, "n"));
-        }
-        return out;
-    }
-
     // ---------- champion stats ----------
     public Map<String, Object> championStats(Filter f, int championKey) {
         int total = totalMatches(f);
@@ -82,7 +71,6 @@ public class StatsQueries {
         List<Map<String, Object>> byRole = db.rows("SELECT p.role, " + STAT_COLS + " FROM match_participants p WHERE "
                 + String.join(" AND ", byRoleWhere) + " GROUP BY p.role ORDER BY games DESC", pr.args());
 
-        Map<String, Integer> slots = slotsByRole(f);
         int oGames = Db.i(o, "games");
 
         Map<String, Object> overall = statLine(o);
@@ -94,7 +82,8 @@ public class StatsQueries {
         for (Map<String, Object> r : byRole) {
             Map<String, Object> line = obj("role", Db.s(r, "role"));
             line.putAll(statLine(r));
-            line.put("pickRate", ratio(Db.i(r, "games"), slots.getOrDefault(Db.s(r, "role"), 0)));
+            // Share of all matches, like the overall pick rate (a champion fills a role at most once per match).
+            line.put("pickRate", ratio(Db.i(r, "games"), total));
             line.put("roleRate", ratio(Db.i(r, "games"), oGames));
             line.put("lowSample", Db.i(r, "games") < props.lowSampleGames());
             roles.add(line);
@@ -179,6 +168,10 @@ public class StatsQueries {
     }
 
     public Map<String, Object> championBuilds(Filter f, int championKey, Integer opponentKey) {
+        return cached(new BuildKey(f, championKey, opponentKey), () -> computeBuilds(f, championKey, opponentKey));
+    }
+
+    private Map<String, Object> computeBuilds(Filter f, int championKey, Integer opponentKey) {
         String role = resolveRole(f, championKey);
         if (role == null) {
             Map<String, Object> none = pick(List.of(), 0);
@@ -327,33 +320,33 @@ public class StatsQueries {
         return obj("role", role, "rows", out);
     }
 
-    // ---------- tier list ----------
-    // Tier list cache: the result only changes when new matches are imported, and the query set is the
-    // slowest thing the site runs. Same filter within TIER_LIST_TTL_MS -> served from memory. Concurrent
-    // callers for the same key share one computation instead of hitting the database in parallel.
-    private static final long TIER_LIST_TTL_MS = 60_000;
+    // ---------- in-memory result cache ----------
+    // Tier list and builds only change when new matches are imported, and they are the slowest queries the site
+    // runs (a champion page is ~20 queries). Same key within CACHE_TTL_MS -> served from memory. Concurrent callers
+    // for the same key share one computation instead of hitting the database in parallel.
+    private static final long CACHE_TTL_MS = 60_000;
+    private record Entry(long at, CompletableFuture<Map<String, Object>> value) {}
     private record TierKey(Filter f, int minGames) {}
-    private record TierEntry(long at, CompletableFuture<Map<String, Object>> value) {}
-    private final Map<TierKey, TierEntry> tierCache = new ConcurrentHashMap<>();
+    private record BuildKey(Filter f, int championKey, Integer opponentKey) {}
+    private final Map<Object, Entry> cache = new ConcurrentHashMap<>();
 
-    public Map<String, Object> tierList(Filter f, int minGames) {
-        TierKey key = new TierKey(f, minGames);
+    private Map<String, Object> cached(Object key, java.util.function.Supplier<Map<String, Object>> compute) {
         long now = System.currentTimeMillis();
         boolean[] owner = {false};
-        TierEntry e = tierCache.compute(key, (k, old) -> {
-            if (old != null && now - old.at() < TIER_LIST_TTL_MS && !old.value().isCompletedExceptionally()) return old;
+        Entry e = cache.compute(key, (k, old) -> {
+            if (old != null && now - old.at() < CACHE_TTL_MS && !old.value().isCompletedExceptionally()) return old;
             owner[0] = true;
-            return new TierEntry(now, new CompletableFuture<>());
+            return new Entry(now, new CompletableFuture<>());
         });
         if (owner[0]) {
             try {
-                e.value().complete(computeTierList(f, minGames));
+                e.value().complete(compute.get());
             } catch (RuntimeException ex) {
                 e.value().completeExceptionally(ex);
-                tierCache.remove(key, e);
+                cache.remove(key, e);
                 throw ex;
             }
-            if (tierCache.size() > 200) tierCache.entrySet().removeIf(x -> now - x.getValue().at() >= TIER_LIST_TTL_MS);
+            if (cache.size() > 500) cache.entrySet().removeIf(x -> now - x.getValue().at() >= CACHE_TTL_MS);
         }
         try {
             return e.value().join();
@@ -361,6 +354,11 @@ public class StatsQueries {
             if (ex.getCause() instanceof RuntimeException) throw (RuntimeException) ex.getCause();
             throw ex;
         }
+    }
+
+    // ---------- tier list ----------
+    public Map<String, Object> tierList(Filter f, int minGames) {
+        return cached(new TierKey(f, minGames), () -> computeTierList(f, minGames));
     }
 
     private Map<String, Object> computeTierList(Filter f, int minGames) {
@@ -376,8 +374,6 @@ public class StatsQueries {
                         + " GROUP BY p.champion_id, p.role", p.args()));
         rows.removeIf(r -> Db.i(r, "games") < minGames || (f.role() != null && !f.role().equals(Db.s(r, "role"))));
 
-        Map<String, Integer> slots = slotsByRole(f);
-
         P pb = new P();
         Map<Integer, Integer> banByChamp = new HashMap<>();
         for (Map<String, Object> r : db.rows("SELECT b.champion_id, count(DISTINCT b.match_id)::int AS n FROM match_bans b "
@@ -391,13 +387,12 @@ public class StatsQueries {
             int games = Db.i(r, "games");
             int wins = Db.i(r, "wins");
             double wr = ratio(wins, games);
-            if (wr < 0.43) continue; // Exclude champions with win rate under 43%
             Map<String, Object> m = new LinkedHashMap<>();
             m.put("championKey", Db.i(r, "champion_id"));
             m.put("role", Db.s(r, "role"));
             m.put("games", games);
             m.put("winRate", wr);
-            m.put("pickRate", ratio(games, slots.getOrDefault(Db.s(r, "role"), 0)));
+            m.put("pickRate", ratio(games, total)); // share of all matches, same as championStats
             m.put("banRate", ratio(banByChamp.getOrDefault(Db.i(r, "champion_id"), 0), total));
             m.put("score", wilsonScore(wins, games));
             out.add(m);

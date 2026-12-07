@@ -10,6 +10,7 @@ import { getMetaSnapshot, getMostBanned, getTopPlayers, getSummoner, getMatchHis
 import { useAsync } from '../hooks/useAsync';
 import { useRequest } from '../hooks/useRequest';
 import Stage from '../components/Stage';
+import SearchSuggest from '../components/SearchSuggest';
 
 const REGION_LIST = Object.keys(SEARCH_REGIONS);
 
@@ -18,13 +19,14 @@ function SearchHero({ onSearch, region, setRegion }) {
     const submit = (e) => { e.preventDefault(); if (name.trim()) onSearch(name.trim(), region); };
     return (
         <form onSubmit={submit} role="search"
-              className="mx-auto flex w-full max-w-3xl items-center gap-2 rounded-2xl border border-white/[0.12] bg-white/[0.05] p-2 pl-5 shadow-[0_20px_60px_-20px_rgba(0,0,0,.8)] backdrop-blur-(--glass-blur) transition focus-within:border-accent/60 focus-within:shadow-[0_0_0_4px_rgba(94,225,255,.1),0_0_50px_rgba(94,225,255,.25)]">
-            <Search className="shrink-0 text-white/45" size={20} aria-hidden />
-            <label htmlFor="hero-search" className="sr-only">Riot ID</label>
-            <input id="hero-search" value={name} onChange={(e) => setName(e.target.value)} placeholder="Riot ID / Summoner Name  (Name#TAG)"
-                   className="min-w-0 flex-1 bg-transparent py-3 text-lg outline-none placeholder:text-white/35" />
+              className="relative z-20 mx-auto flex w-full max-w-3xl items-center gap-2 rounded-2xl border border-fg/[0.12] bg-fg/[0.05] p-2 pl-5 shadow-[0_20px_60px_-20px_rgba(0,0,0,.8)] backdrop-blur-(--glass-blur) transition focus-within:border-accent/60 focus-within:shadow-[0_0_0_4px_color-mix(in_oklab,var(--color-accent)_10%,transparent),0_0_50px_color-mix(in_oklab,var(--color-accent)_25%,transparent)]">
+            <Search className="shrink-0 text-fg/45" size={20} aria-hidden />
+            <label htmlFor="hero-search" className="sr-only">Riot ID or champion</label>
+            <SearchSuggest id="hero-search" value={name} onChange={setName} region={region} champions onPickPlayer={onSearch}
+                           placeholder="Riot ID / Summoner Name  (Name#TAG) or champion"
+                           className="min-w-0 flex-1 bg-transparent py-3 text-lg outline-none placeholder:text-fg/35" />
             <RegionSelect value={region} onChange={setRegion} options={REGION_LIST} />
-            <button className="rounded-xl bg-accent px-6 py-3 font-semibold text-ink shadow-[0_0_24px_-4px_rgba(94,225,255,.6)] transition hover:bg-white active:scale-95">Search</button>
+            <button className="rounded-xl bg-accent px-6 py-3 font-semibold text-ink shadow-[0_0_24px_-4px_color-mix(in_oklab,var(--color-accent)_60%,transparent)] transition hover:bg-fg active:scale-95">Search</button>
         </form>
     );
 }
@@ -44,7 +46,7 @@ function MetaSnapshot({ meta }) {
         <section className="animate-rise mx-auto mt-16 w-full max-w-5xl" style={{ animationDelay: '260ms' }}>
             <div className="mb-4 flex items-end justify-between">
                 <h2 className="font-display text-xl font-semibold tracking-tight">Current Patch Meta Snapshot</h2>
-                <span className="text-xs font-medium uppercase tracking-[0.14em] text-white/35">Win rate</span>
+                <span className="text-xs font-medium uppercase tracking-[0.14em] text-fg/35">Win rate</span>
             </div>
             {error ? <ErrorState error={error} onRetry={retry} />
                 : !data ? <div className="grid grid-cols-2 gap-3 md:grid-cols-4"><CardSkeletons n={8} /></div>
@@ -59,15 +61,15 @@ function MetaSnapshot({ meta }) {
                                             <Tile label={m.champ} src={m.img} className="h-12 w-12 !rounded-xl" />
                                             <div className="min-w-0 flex-1">
                                                 <p className="truncate font-medium">{m.champ}</p>
-                                                <p className="flex items-center gap-1.5 text-xs text-white/50">
+                                                <p className="flex items-center gap-1.5 text-xs text-fg/50">
                                                     <RoleIcon role={m.roleKey} />
                                                     {m.role}
                                                     {m.games != null && m.games < LOW_SAMPLE && (
-                                                        <span className="text-white/35" title="Few games: this win rate is not reliable yet">· {m.games} {m.games === 1 ? 'game' : 'games'}</span>
+                                                        <span className="text-fg/35" title="Few games: this win rate is not reliable yet">· {m.games} {m.games === 1 ? 'game' : 'games'}</span>
                                                     )}
                                                 </p>
                                                 <div className="mt-1.5 flex items-center gap-2">
-                                                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
+                                                    <div className="h-1 flex-1 overflow-hidden rounded-full bg-fg/[0.08]">
                                                         <div className="h-full rounded-full bg-gradient-to-r from-accent to-violet" style={{ width: `${barWidth(m.wr)}%` }} />
                                                     </div>
                                                     <span className="text-xs font-semibold tabular-nums text-accent">{m.wr}%</span>
@@ -99,19 +101,19 @@ const grade = (wr) => (wr >= 52 ? 'S' : wr >= 51 ? 'A' : wr >= 50 ? 'B' : 'C');
 const GRADE_STYLE = {
     S: 'bg-amber-300/15 text-amber-300 ring-amber-300/30',
     A: 'bg-accent/15 text-accent ring-accent/30',
-    B: 'bg-white/[0.06] text-white/70 ring-white/15',
-    C: 'bg-white/[0.03] text-white/40 ring-white/10',
+    B: 'bg-fg/[0.06] text-fg/70 ring-fg/15',
+    C: 'bg-fg/[0.03] text-fg/40 ring-fg/10',
 };
 
 const RowSkeletons = ({ n }) => Array.from({ length: n }, (_, i) => <div key={i} className="skeleton h-8 !rounded-lg" />);
 
 // Panel footer link: `href` = client-side link (no reload), `onLink` = plain button.
 function Panel({ title, icon: Icon, linkLabel, href, onLink, children }) {
-    const cls = 'group mt-4 flex items-center gap-1.5 self-start rounded text-sm font-medium text-accent transition hover:text-white';
+    const cls = 'group mt-4 flex items-center gap-1.5 self-start rounded text-sm font-medium text-accent transition hover:text-fg';
     const inner = <>{linkLabel}<ArrowRight size={14} aria-hidden className="transition-transform group-hover:translate-x-0.5" /></>;
     return (
         <Glass className="flex flex-col p-5">
-            <h3 className="mb-3 flex items-center gap-2.5 border-b border-white/[0.07] pb-3 font-display text-lg font-semibold tracking-tight">
+            <h3 className="mb-3 flex items-center gap-2.5 border-b border-fg/[0.07] pb-3 font-display text-lg font-semibold tracking-tight">
                 <span className="grid h-8 w-8 place-items-center rounded-lg bg-accent/10 ring-1 ring-inset ring-accent/20">
                     <Icon size={16} className="text-accent" aria-hidden />
                 </span>
@@ -124,9 +126,9 @@ function Panel({ title, icon: Icon, linkLabel, href, onLink, children }) {
 }
 
 const PanelState = ({ req, n, empty, children }) => {
-    if (req.error) return <p className="px-2 py-3 text-sm text-white/45">{req.error.message}</p>;
+    if (req.error) return <p className="px-2 py-3 text-sm text-fg/45">{req.error.message}</p>;
     if (!req.data) return <RowSkeletons n={n} />;
-    if (req.data.length === 0) return <p className="px-2 py-3 text-sm text-white/45">{empty}</p>;
+    if (req.data.length === 0) return <p className="px-2 py-3 text-sm text-fg/45">{empty}</p>;
     return children;
 };
 
@@ -138,12 +140,12 @@ function TierPanel({ meta }) {
                     const g = grade(m.wr);
                     return (
                         <Link key={`${m.id}-${m.roleKey}`} href={champHref(m.id, m.roleKey)}
-                              className="flex items-center gap-3 rounded-lg px-2 py-1 text-sm transition hover:bg-white/[0.06]">
+                              className="flex items-center gap-3 rounded-lg px-2 py-1 text-sm transition hover:bg-fg/[0.06]">
                             <span className={`grid h-5 w-5 place-items-center rounded font-display text-[11px] font-bold ring-1 ring-inset ${GRADE_STYLE[g]}`}>{g}</span>
                             <Tile label={m.champ} src={m.img} className="h-7 w-7 text-[10px] !rounded-md" />
                             <span className="flex-1 truncate">{m.champ}</span>
                             <RoleIcon role={m.roleKey} />
-                            <span className="w-12 text-right tabular-nums text-white/55">{m.wr}%</span>
+                            <span className="w-12 text-right tabular-nums text-fg/55">{m.wr}%</span>
                         </Link>
                     );
                 })}
@@ -159,8 +161,8 @@ function BannedPanel({ banned }) {
             <PanelState req={banned} n={8} empty="No ban data yet.">
                 {banned.data?.map((b, i) => (
                     <Link key={b.id} href={champHref(b.id)}
-                          className="flex items-center gap-3 rounded-lg px-2 py-1 text-sm transition hover:bg-white/[0.06]">
-                        <span className="w-4 font-display font-bold tabular-nums text-white/30">{i + 1}</span>
+                          className="flex items-center gap-3 rounded-lg px-2 py-1 text-sm transition hover:bg-fg/[0.06]">
+                        <span className="w-4 font-display font-bold tabular-nums text-fg/30">{i + 1}</span>
                         <Tile label={b.name} src={b.img} className="h-7 w-7 text-[10px] !rounded-md" />
                         <span className="flex-1 truncate">{b.name}</span>
                         <span className="tabular-nums text-loss">{pct(b.banRate)}</span>
@@ -181,12 +183,12 @@ function PlayersPanel({ region, onSearch }) {
             <PanelState req={players} n={10} empty="No ranked players found yet.">
                 {players.data?.map((p, i) => (
                     <button key={p.puuid} onClick={() => onSearch(`${p.name}#${p.tag}`, region)}
-                            className="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left text-sm transition hover:bg-white/[0.06]">
-                        <span className={`w-4 font-display font-bold tabular-nums ${PODIUM[i] ?? 'text-white/30'}`}>{i + 1}</span>
+                            className="flex w-full items-center gap-3 rounded-lg px-2 py-1 text-left text-sm transition hover:bg-fg/[0.06]">
+                        <span className={`w-4 font-display font-bold tabular-nums ${PODIUM[i] ?? 'text-fg/30'}`}>{i + 1}</span>
                         <Tile label={p.name} src={p.icon} className="h-7 w-7 text-[10px] !rounded-full" />
                         <span className="flex-1 truncate">{p.name}</span>
                         <span className="font-medium tabular-nums text-accent">{p.lp} LP</span>
-                        <span className="w-12 text-right tabular-nums text-white/55">{p.wr}%</span>
+                        <span className="w-12 text-right tabular-nums text-fg/55">{p.wr}%</span>
                     </button>
                 ))}
             </PanelState>
@@ -200,7 +202,7 @@ function DownloadCta() {
             <div aria-hidden className="pointer-events-none absolute -top-24 left-1/2 h-48 w-[480px] -translate-x-1/2 rounded-full bg-accent/20 blur-[90px]" />
             <span className="relative rounded-full border border-accent/25 bg-accent/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.16em] text-accent">Desktop</span>
             <h2 className="relative mt-4 text-balance font-display text-3xl font-bold tracking-tight sm:text-4xl">Download boxi.gg desktop app</h2>
-            <ul className="relative mx-auto mt-7 grid w-fit gap-2.5 text-left text-white/70">
+            <ul className="relative mx-auto mt-7 grid w-fit gap-2.5 text-left text-fg/70">
                 {['Explains every death in plain words', 'Gives you one thing to fix after each game', 'Suggests builds and runes for your matchup', 'Tracks your progress week after week'].map((t) => (
                     <li key={t} className="flex items-center gap-3">
                         <span aria-hidden className="h-1.5 w-1.5 shrink-0 rotate-45 bg-accent" />{t}
@@ -208,7 +210,7 @@ function DownloadCta() {
                 ))}
             </ul>
             <button type="button" aria-disabled="true" onClick={(e) => e.preventDefault()}
-                    className="group relative mt-9 grid w-44 cursor-not-allowed place-items-center rounded-xl bg-blue-600 py-3 font-semibold text-white shadow-[0_10px_30px_-10px_rgba(37,99,235,.8)] transition-colors duration-200 hover:bg-gray-300 hover:text-[#2f3438] focus-visible:bg-gray-300 focus-visible:text-[#2f3438]">
+                    className="group relative mt-9 grid w-44 cursor-not-allowed place-items-center rounded-xl bg-blue-600 py-3 font-semibold text-fg shadow-[0_10px_30px_-10px_rgba(37,99,235,.8)] transition-colors duration-200 hover:bg-gray-300 hover:text-[#2f3438] focus-visible:bg-gray-300 focus-visible:text-[#2f3438]">
                 <span className="[grid-area:1/1] transition-opacity duration-200 group-hover:opacity-0 group-focus-visible:opacity-0">Download</span>
                 <span className="[grid-area:1/1] opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">Coming soon</span>
             </button>
@@ -284,9 +286,11 @@ export default function Home({ onSearch, summoner }) {
 
     // 1. Decidem ce afișăm DIRECT CÂND SE ÎNCARCĂ PAGINA (synchronous state), nu în useEffect
     const [choice] = useState(() => {
-        let visits = parseInt(localStorage.getItem('homeVisitCount') || '0', 10);
-        visits += 1;
-        localStorage.setItem('homeVisitCount', visits.toString());
+        let visits = 1;
+        try {
+            visits = parseInt(localStorage.getItem('homeVisitCount') || '0', 10) + 1;
+            localStorage.setItem('homeVisitCount', visits.toString());
+        } catch { /* storage blocked (private mode): no visit counter */ }
 
         if (visits % 10 === 0) return { type: 'keria' };
 

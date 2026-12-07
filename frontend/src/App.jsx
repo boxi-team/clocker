@@ -50,7 +50,7 @@ export default function App() {
     useEffect(() => { window.scrollTo(0, 0); }, [page, seg[1]]);
 
     return (
-        <div className="relative flex min-h-screen flex-col overflow-x-clip bg-ink font-sans text-white antialiased">
+        <div className="relative flex min-h-screen flex-col overflow-x-clip bg-ink font-sans text-fg antialiased">
             <Navbar
                 page={page === 'champions' || page === 'champion' ? 'tiers' : page}
                 onNavigate={go}
@@ -102,7 +102,7 @@ export default function App() {
                         {page === 'live' && <LiveGame summoner={currentSummoner} onSearch={search} onNavigate={go} />}
 
                         {!['profile', 'login', 'champions', 'champion', 'leaders', 'live'].includes(page) && (
-                            <Glass className="mx-auto mt-20 max-w-md p-8 text-center text-white/60">
+                            <Glass className="mx-auto mt-20 max-w-md p-8 text-center text-fg/60">
                                 Next step: this page is not built yet.
                             </Glass>
                         )}

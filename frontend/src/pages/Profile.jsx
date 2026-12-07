@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { RefreshCw, Link2, LogOut, Shield, Sparkles, Filter, ChevronRight, CheckCircle2 } from 'lucide-react';
-import { Glass, Tile, RankBadge, WinDonut } from '../components/ui';
+import { Glass, Tile, RankBadge, RankCrest, WinDonut } from '../components/ui';
 import RoleIcon from '../components/RoleIcon';
 import MatchCard from '../components/MatchCard';
 import RegionSelect from '../components/RegionSelect';
@@ -28,13 +28,13 @@ function RankBlock({ title, r }) {
             <div className="flex items-center gap-4">
                 <WinDonut wins={r.wins} losses={r.losses} size={58} />
                 <div className="text-sm">
-                    <p className="font-display text-base font-semibold text-white">
-                        {r.tier} {r.div}
+                    <p className="flex items-center gap-1.5 font-display text-base font-semibold text-fg">
+                        <RankCrest tier={r.tier} /> {r.tier} {r.div}
                     </p>
                     <p className="font-medium text-accent tabular-nums">{r.lp} LP</p>
-                    <p className="text-xs text-white/50 tabular-nums">
+                    <p className="text-xs text-fg/50 tabular-nums">
                         <span className="text-win">{r.wins}W</span> · <span className="text-loss">{r.losses}L</span>
-                        <span className="text-white/30 ml-1.5">({total} games)</span>
+                        <span className="text-fg/30 ml-1.5">({total} games)</span>
                     </p>
                 </div>
             </div>
@@ -49,21 +49,21 @@ function Sidebar({ p, isOwnProfile, onOpenLinkModal, onLogout, user }) {
                 {/* Profile Header */}
                 <div className="flex flex-col items-center gap-3 p-6 pb-4">
                     <div className="relative">
-                        <div className="rounded-full bg-gradient-to-br from-accent to-violet p-[2.5px] shadow-[0_0_25px_rgba(94,225,255,0.25)]">
+                        <div className="rounded-full bg-gradient-to-br from-accent to-violet p-[2.5px] shadow-[0_0_25px_color-mix(in_oklab,var(--color-accent)_25%,transparent)]">
                             <Tile label={p.name} src={p.profileIcon} className="h-20 w-20 !rounded-full text-lg ring-4 ring-ink object-cover" />
                         </div>
-                        <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-white/15 bg-ink px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-white shadow">
+                        <span className="absolute -bottom-2 left-1/2 -translate-x-1/2 rounded-full border border-fg/15 bg-ink px-2.5 py-0.5 text-[11px] font-semibold tabular-nums text-fg shadow">
                             {p.level}
                         </span>
                     </div>
 
                     <div className="text-center mt-1">
                         <div className="flex items-center justify-center gap-2">
-                            <h2 className="font-display text-2xl font-bold tracking-tight text-white">
+                            <h2 className="font-display text-2xl font-bold tracking-tight text-fg">
                                 {p.name}
-                                <span className="font-medium text-white/35">#{p.tag}</span>
+                                <span className="font-medium text-fg/35">#{p.tag}</span>
                             </h2>
-                            <span className="rounded border border-white/15 bg-white/[0.06] px-1.5 py-0.5 text-[10px] font-bold text-white/70">
+                            <span className="rounded border border-fg/15 bg-fg/[0.06] px-1.5 py-0.5 text-[10px] font-bold text-fg/70">
                                 {p.region}
                             </span>
                         </div>
@@ -71,12 +71,12 @@ function Sidebar({ p, isOwnProfile, onOpenLinkModal, onLogout, user }) {
                         {/* Account Status Badge */}
                         {isOwnProfile && (
                             <div className="mt-2 flex flex-col items-center gap-1.5">
-                                <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/15 px-3 py-0.5 text-[11px] font-semibold text-accent shadow-[0_0_15px_rgba(94,225,255,0.2)]">
+                                <span className="inline-flex items-center gap-1.5 rounded-full border border-accent/40 bg-accent/15 px-3 py-0.5 text-[11px] font-semibold text-accent shadow-[0_0_15px_color-mix(in_oklab,var(--color-accent)_20%,transparent)]">
                                     <Sparkles size={11} />
                                     <span>Connected Account</span>
                                 </span>
                                 {user?.email && (
-                                    <span className="text-[10px] text-white/40">{user.email}</span>
+                                    <span className="text-[10px] text-fg/40">{user.email}</span>
                                 )}
                             </div>
                         )}
@@ -86,17 +86,17 @@ function Sidebar({ p, isOwnProfile, onOpenLinkModal, onLogout, user }) {
 
                     {/* Own Profile Quick Actions */}
                     {isOwnProfile && (
-                        <div className="mt-2 flex w-full gap-2 border-t border-white/[0.08] pt-3">
+                        <div className="mt-2 flex w-full gap-2 border-t border-fg/[0.08] pt-3">
                             <button
                                 onClick={onOpenLinkModal}
-                                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] py-1.5 text-xs font-semibold text-white/80 transition hover:border-accent/40 hover:bg-white/[0.08] hover:text-white"
+                                className="flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-fg/10 bg-fg/[0.04] py-1.5 text-xs font-semibold text-fg/80 transition hover:border-accent/40 hover:bg-fg/[0.08] hover:text-fg"
                             >
                                 <Link2 size={13} className="text-accent" />
                                 <span>Change Riot ID</span>
                             </button>
                             <button
                                 onClick={onLogout}
-                                className="flex items-center justify-center gap-1.5 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-300 transition hover:bg-red-500/20"
+                                className="flex items-center justify-center gap-1.5 rounded-xl border border-loss/20 bg-loss/10 px-3 py-1.5 text-xs font-semibold text-loss transition hover:bg-loss/20"
                                 title="Sign out"
                             >
                                 <LogOut size={13} />
@@ -106,7 +106,7 @@ function Sidebar({ p, isOwnProfile, onOpenLinkModal, onLogout, user }) {
                     )}
                 </div>
 
-                <div className="divide-y divide-white/[0.07] px-6 pb-6">
+                <div className="divide-y divide-fg/[0.07] px-6 pb-6">
                     <RankBlock title="Ranked Solo/Duo" r={p.ranks.solo} />
                     <RankBlock title="Ranked Flex" r={p.ranks.flex} />
 
@@ -114,15 +114,15 @@ function Sidebar({ p, isOwnProfile, onOpenLinkModal, onLogout, user }) {
                         <Label>Top Champions</Label>
                         <div className="space-y-1.5 mt-2">
                             {p.topChamps.map((c) => (
-                                <div key={c.champ} className="-mx-2 flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm transition hover:bg-white/[0.04]">
+                                <div key={c.champ} className="-mx-2 flex items-center gap-3 rounded-xl px-2.5 py-2 text-sm transition hover:bg-fg/[0.04]">
                                     <Tile label={c.champ} src={c.img} className="h-10 w-10 !rounded-lg" />
                                     <div className="min-w-0 flex-1">
-                                        <p className="font-semibold text-white leading-tight">{c.champ}</p>
-                                        <p className="text-xs text-white/40">{c.games} games</p>
+                                        <p className="font-semibold text-fg leading-tight">{c.champ}</p>
+                                        <p className="text-xs text-fg/40">{c.games} games</p>
                                     </div>
                                     <div className="text-right">
-                                        <p className="font-semibold tabular-nums text-white leading-tight">{c.kda} KDA</p>
-                                        <p className="text-xs text-white/40 tabular-nums">{c.csMin} CS/min</p>
+                                        <p className="font-semibold tabular-nums text-fg leading-tight">{c.kda} KDA</p>
+                                        <p className="text-xs text-fg/40 tabular-nums">{c.csMin} CS/min</p>
                                     </div>
                                 </div>
                             ))}
@@ -145,7 +145,9 @@ function aggregate(list) {
 function Performance({ matches }) {
     if (!matches?.length) return null;
     const all = aggregate(matches);
-    const roles = Object.entries(Object.groupBy(matches.filter((m) => m.role), (m) => m.role))
+    // reduce, not Object.groupBy: groupBy is missing before Safari 17.4 / Chrome 117 and would blank the page
+    const byRole = matches.reduce((acc, m) => (m.role ? ((acc[m.role] ??= []).push(m), acc) : acc), {});
+    const roles = Object.entries(byRole)
         .map(([role, list]) => ({ role, ...aggregate(list) }))
         .sort((a, b) => b.games - a.games);
     return (
@@ -158,27 +160,27 @@ function Performance({ matches }) {
                         <p className="font-display text-lg font-semibold tabular-nums">
                             <span className="text-win">{all.wins}W</span> · <span className="text-loss">{all.games - all.wins}L</span>
                         </p>
-                        <p className="text-xs tabular-nums text-white/45">{num(all.kda, 2)} KDA</p>
-                        <p className="text-xs tabular-nums text-white/45">{num(all.csPerMin, 1)} CS/min</p>
+                        <p className="text-xs tabular-nums text-fg/45">{num(all.kda, 2)} KDA</p>
+                        <p className="text-xs tabular-nums text-fg/45">{num(all.csPerMin, 1)} CS/min</p>
                     </div>
                 </div>
             </div>
             <div className="min-w-0">
                 <Label>Role Distribution</Label>
                 {roles.length === 0 ? (
-                    <p className="text-sm text-white/45 mt-2">No role data available yet.</p>
+                    <p className="text-sm text-fg/45 mt-2">No role data available yet.</p>
                 ) : (
                     <div className="space-y-2 mt-2">
                         {roles.map((r) => (
                             <div key={r.role} className="flex items-center gap-3 text-sm">
                                 <RoleIcon role={r.role} className="h-5 w-5" />
                                 <span className="w-16 shrink-0 font-medium">{ROLE_LABEL[r.role] ?? r.role}</span>
-                                <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-white/[0.08]">
+                                <div className="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-fg/[0.08]">
                                     <div className="h-full rounded-full bg-gradient-to-r from-accent to-violet" style={{ width: `${(r.games / all.games) * 100}%` }} />
                                 </div>
-                                <span className="w-16 shrink-0 text-right text-xs tabular-nums text-white/50">{r.games} {r.games === 1 ? 'match' : 'matches'}</span>
+                                <span className="w-16 shrink-0 text-right text-xs tabular-nums text-fg/50">{r.games} {r.games === 1 ? 'match' : 'matches'}</span>
                                 <span className={`w-12 shrink-0 text-right font-semibold tabular-nums ${wrColor(r.winRate)}`}>{pct(r.winRate, 0)}</span>
-                                <span className="hidden w-40 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-white/50 sm:block">{num(r.kda, 2)} KDA · {num(r.csPerMin, 1)} CS/min</span>
+                                <span className="hidden w-40 shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-fg/50 sm:block">{num(r.kda, 2)} KDA · {num(r.csPerMin, 1)} CS/min</span>
                             </div>
                         ))}
                     </div>
@@ -259,7 +261,7 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
     const [moreError, setMoreError] = useState('');
     const pickQueue = (q) => { setQueueFilter(q); setLimit(PAGE); setNoMore(false); setMoreError(''); };
 
-    const matches = useRequest(() => (p?.puuid ? getMatchHistory(p.puuid, queueFilter, limit).catch(() => []) : []), [p?.puuid, version, partial, queueFilter, limit]);
+    const matches = useRequest(() => (p?.puuid ? getMatchHistory(p.puuid, queueFilter, limit) : []), [p?.puuid, version, partial, queueFilter, limit]);
 
     const onLoadMore = async () => {
         const want = limit + PAGE;
@@ -285,7 +287,7 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
         setPolling((n) => n + 1);
     };
 
-    const handleLinkSubmit = (e) => {
+    const handleLinkSubmit = async (e) => {
         e.preventDefault();
         setLinkError('');
         if (!linkRiotId.trim()) {
@@ -293,7 +295,7 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
             return;
         }
         try {
-            linkRiotAccount({ riotId: linkRiotId.trim(), region: linkRegion });
+            await linkRiotAccount({ riotId: linkRiotId.trim(), region: linkRegion });
             setLinkModalOpen(false);
             setLinkRiotId('');
             setVersion((v) => v + 1);
@@ -353,14 +355,14 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
             <div className={`${COL} space-y-4`}>
                 {!isOwnProfile && onBackToMyProfile && (
                     // sticky: stays on screen while the match list scrolls (page scroll below lg, column scroll on lg)
-                    <div className="sticky top-[4.6rem] z-20 flex items-center justify-between rounded-2xl border border-accent/25 bg-ink/85 p-3.5 text-xs text-white/80 shadow-[0_0_20px_rgba(94,225,255,0.1)] backdrop-blur-md lg:top-0">
+                    <div className="sticky top-[4.6rem] z-20 flex items-center justify-between rounded-2xl border border-accent/25 bg-ink/85 p-3.5 text-xs text-fg/80 shadow-[0_0_20px_color-mix(in_oklab,var(--color-accent)_10%,transparent)] backdrop-blur-md lg:top-0">
                         <span className="flex items-center gap-2">
                             <span className="h-2 w-2 rounded-full bg-accent animate-pulse" />
-                            <span>Viewing searched profile: <strong className="text-white font-semibold">{p.name}#{p.tag}</strong></span>
+                            <span>Viewing searched profile: <strong className="text-fg font-semibold">{p.name}#{p.tag}</strong></span>
                         </span>
                         <button
                             onClick={onBackToMyProfile}
-                            className="rounded-xl bg-accent px-3 py-1.5 font-bold text-ink hover:bg-white transition shadow-sm"
+                            className="rounded-xl bg-accent px-3 py-1.5 font-bold text-ink hover:bg-fg transition shadow-sm"
                         >
                             Back to my profile
                         </button>
@@ -372,19 +374,19 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
                 {/* Match history header with Filters */}
                 <div className="flex flex-wrap items-center justify-between gap-3 px-1 pt-1">
                     <div className="flex items-center gap-2">
-                        <h2 className="text-xs font-bold uppercase tracking-wider text-white/50">Match History</h2>
-                        <span className="rounded-full bg-white/10 px-2 py-0.5 text-[10px] font-semibold text-white/60 tabular-nums">
+                        <h2 className="text-xs font-bold uppercase tracking-wider text-fg/50">Match History</h2>
+                        <span className="rounded-full bg-fg/10 px-2 py-0.5 text-[10px] font-semibold text-fg/60 tabular-nums">
                             {list.length}
                         </span>
                     </div>
 
                     <div className="flex items-center gap-2">
                         {/* Queue Filters */}
-                        <div className="flex rounded-xl border border-white/10 bg-white/[0.04] p-1 text-xs">
+                        <div className="flex rounded-xl border border-fg/10 bg-fg/[0.04] p-1 text-xs">
                             <button
                                 onClick={() => pickQueue('all')}
                                 className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                                    queueFilter === 'all' ? 'bg-accent text-ink font-bold shadow' : 'text-white/60 hover:text-white'
+                                    queueFilter === 'all' ? 'bg-accent text-ink font-bold shadow' : 'text-fg/60 hover:text-fg'
                                 }`}
                             >
                                 All
@@ -392,7 +394,7 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
                             <button
                                 onClick={() => pickQueue('ranked_solo')}
                                 className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                                    queueFilter === 'ranked_solo' ? 'bg-accent text-ink font-bold shadow' : 'text-white/60 hover:text-white'
+                                    queueFilter === 'ranked_solo' ? 'bg-accent text-ink font-bold shadow' : 'text-fg/60 hover:text-fg'
                                 }`}
                             >
                                 Solo/Duo
@@ -400,7 +402,7 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
                             <button
                                 onClick={() => pickQueue('ranked_flex')}
                                 className={`rounded-lg px-2.5 py-1 font-medium transition ${
-                                    queueFilter === 'ranked_flex' ? 'bg-accent text-ink font-bold shadow' : 'text-white/60 hover:text-white'
+                                    queueFilter === 'ranked_flex' ? 'bg-accent text-ink font-bold shadow' : 'text-fg/60 hover:text-fg'
                                 }`}
                             >
                                 Flex
@@ -411,7 +413,7 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
                         <button
                             onClick={onRefresh}
                             disabled={importing}
-                            className="flex items-center gap-1.5 rounded-xl border border-white/[0.1] bg-white/[0.05] px-3 py-1.5 text-xs font-semibold text-white transition hover:bg-white/[0.1] disabled:opacity-50"
+                            className="flex items-center gap-1.5 rounded-xl border border-fg/[0.1] bg-fg/[0.05] px-3 py-1.5 text-xs font-semibold text-fg transition hover:bg-fg/[0.1] disabled:opacity-50"
                         >
                             <RefreshCw size={13} className={importing ? 'animate-spin' : ''} />
                             <span>{importing ? 'Updating…' : 'Update'}</span>
@@ -419,9 +421,10 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
                     </div>
                 </div>
 
-                {list.length === 0 && (matches.loading || importing) && <SkeletonRows n={5} />}
-                {list.length === 0 && !matches.loading && !importing && (
-                    <Glass className="p-8 text-center text-white/60">
+                {matches.error && list.length === 0 && <ErrorState error={matches.error} onRetry={matches.retry} />}
+                {list.length === 0 && !matches.error && (matches.loading || importing) && <SkeletonRows n={5} />}
+                {list.length === 0 && !matches.error && !matches.loading && !importing && (
+                    <Glass className="p-8 text-center text-fg/60">
                         No matches found for the selected filter.
                     </Glass>
                 )}
@@ -435,7 +438,7 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
                         type="button"
                         onClick={onLoadMore}
                         disabled={loadingMore || matches.loading}
-                        className="w-full rounded-xl border border-white/10 bg-white/[0.04] py-2.5 text-xs font-semibold text-white/80 transition hover:bg-white/[0.08] hover:text-white disabled:opacity-50"
+                        className="w-full rounded-xl border border-fg/10 bg-fg/[0.04] py-2.5 text-xs font-semibold text-fg/80 transition hover:bg-fg/[0.08] hover:text-fg disabled:opacity-50"
                     >
                         {loadingMore ? 'Loading…' : 'Load more'}
                     </button>
@@ -447,14 +450,14 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
             {linkModalOpen && (
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 backdrop-blur-md">
                     <Glass className="w-full max-w-md p-6 animate-rise">
-                        <div className="flex items-center justify-between border-b border-white/10 pb-3">
-                            <div className="flex items-center gap-2 text-white">
+                        <div className="flex items-center justify-between border-b border-fg/10 pb-3">
+                            <div className="flex items-center gap-2 text-fg">
                                 <Link2 size={18} className="text-accent" />
                                 <h3 className="font-display font-semibold">Change Linked Riot Account</h3>
                             </div>
                             <button
                                 onClick={() => setLinkModalOpen(false)}
-                                className="rounded-lg p-1 text-white/40 hover:text-white"
+                                className="rounded-lg p-1 text-fg/40 hover:text-fg"
                             >
                                 ✕
                             </button>
@@ -463,16 +466,16 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
                         <form onSubmit={handleLinkSubmit} className="mt-4 space-y-4">
                             {linkError && <p className="text-xs text-loss">{linkError}</p>}
                             <div>
-                                <label className="mb-1.5 block text-xs font-medium text-white/70">
+                                <label className="mb-1.5 block text-xs font-medium text-fg/70">
                                     New Riot ID (Game Name#TAG)
                                 </label>
-                                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-2 pl-3">
+                                <div className="flex items-center gap-2 rounded-xl border border-fg/10 bg-fg/[0.05] p-2 pl-3">
                                     <input
                                         type="text"
                                         value={linkRiotId}
                                         onChange={(e) => setLinkRiotId(e.target.value)}
                                         placeholder="e.g. Caps#EUW or Faker#KR1"
-                                        className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/30"
+                                        className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg/30"
                                         autoFocus
                                     />
                                     <RegionSelect value={linkRegion} onChange={setLinkRegion} options={REGION_LIST} />
@@ -483,13 +486,13 @@ export default function Profile({ summoner, isOwnProfile = false, onBackToMyProf
                                 <button
                                     type="button"
                                     onClick={() => setLinkModalOpen(false)}
-                                    className="rounded-xl border border-white/10 px-4 py-2 text-xs font-semibold text-white/70 hover:bg-white/5"
+                                    className="rounded-xl border border-fg/10 px-4 py-2 text-xs font-semibold text-fg/70 hover:bg-fg/5"
                                 >
                                     Cancel
                                 </button>
                                 <button
                                     type="submit"
-                                    className="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-ink hover:bg-white shadow-[0_0_15px_rgba(94,225,255,0.4)]"
+                                    className="rounded-xl bg-accent px-4 py-2 text-xs font-bold text-ink hover:bg-fg shadow-[0_0_15px_color-mix(in_oklab,var(--color-accent)_40%,transparent)]"
                                 >
                                     Update Profile
                                 </button>

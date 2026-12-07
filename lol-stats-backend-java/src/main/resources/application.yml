@@ -1,5 +1,7 @@
 server:
   port: ${PORT:3000}
+  # Behind a proxy (Nginx, Render...) read the client IP from X-Forwarded-For; the rate limit is per client IP.
+  forward-headers-strategy: ${FORWARD_HEADERS:native}
 
 spring:
   config:
@@ -17,7 +19,7 @@ spring:
   flyway:
     # Existing databases created by the old Node migrate script are adopted as-is (all DDL is IF NOT EXISTS).
     baseline-on-migrate: true
-    validate-on-migrate: false
+    validate-on-migrate: true
   jackson:
     default-property-inclusion: always
   web:
@@ -68,3 +70,5 @@ lol:
     user: ${MAIL_USER:}
     password: ${MAIL_PASSWORD:}
     from: ${MAIL_FROM:}
+    # Set MAIL_REQUIRED=true in production: the app then refuses to start without MAIL_HOST.
+    required: ${MAIL_REQUIRED:false}

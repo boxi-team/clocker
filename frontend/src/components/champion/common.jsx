@@ -18,11 +18,11 @@ export const SectionTitle = ({ id, children, aside }) => (
 );
 
 export const Label = ({ children }) => (
-    <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-white/40">{children}</p>
+    <p className="mb-3 text-[11px] font-semibold uppercase tracking-[0.16em] text-fg/40">{children}</p>
 );
 
 export const EmptyState = ({ children = 'No data for these filters yet.', className = '' }) => (
-    <div className={`rounded-xl border border-dashed border-white/10 px-4 py-6 text-center text-sm text-white/45 ${className}`}>{children}</div>
+    <div className={`rounded-xl border border-dashed border-fg/10 px-4 py-6 text-center text-sm text-fg/45 ${className}`}>{children}</div>
 );
 
 export const LowSample = () => (
@@ -36,9 +36,9 @@ export function ErrorState({ error, onRetry }) {
     return (
         <Glass className="mx-auto max-w-md p-8 text-center">
             <p className="font-display text-lg font-semibold">{error?.offline ? 'Backend unreachable' : 'Something went wrong'}</p>
-            <p className="mt-1 text-sm text-white/55">{error?.message}</p>
+            <p className="mt-1 text-sm text-fg/55">{error?.message}</p>
             {onRetry && (
-                <button onClick={onRetry} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.06] px-3 py-1.5 text-sm transition hover:bg-white/[0.1]">
+                <button onClick={onRetry} className="mt-4 inline-flex items-center gap-2 rounded-lg border border-fg/10 bg-fg/[0.06] px-3 py-1.5 text-sm transition hover:bg-fg/[0.1]">
                     <RefreshCw size={14} /> Retry
                 </button>
             )}
@@ -48,10 +48,10 @@ export function ErrorState({ error, onRetry }) {
 
 export function Select({ label, value, onChange, options, className = '' }) {
     return (
-        <label className={`flex flex-col gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-white/40 ${className}`}>
+        <label className={`flex flex-col gap-1 text-[11px] font-semibold uppercase tracking-[0.14em] text-fg/40 ${className}`}>
             {label}
             <select value={value} onChange={(e) => onChange(e.target.value)}
-                    className="rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-sm font-medium normal-case tracking-normal text-white outline-none transition focus:border-accent/50 [&>option]:bg-ink">
+                    className="rounded-lg border border-fg/10 bg-fg/[0.04] px-3 py-1.5 text-sm font-medium normal-case tracking-normal text-fg outline-none transition focus:border-accent/50 [&>option]:bg-ink">
                 {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
         </label>

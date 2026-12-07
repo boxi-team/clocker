@@ -8,21 +8,20 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.LinkedHashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /** Inbound limit per IP per minute (fixed window). */
 @Component
 public class RateLimitFilter extends OncePerRequestFilter {
-    private static final long WINDOW_MS = 60_000;
+    /** Requests per minute per IP on the endpoints where passwords or codes can be guessed (on top of the general limit). */
+    static final int AUTH_LIMIT = 10;
+    // Not /me or /logout: those run on every page load and would lock out a whole school or office behind one IP.
+    private static final java.util.Set<String> GUESSABLE = java.util.Set.of(
+            "/v1/auth/login", "/v1/auth/register", "/v1/auth/verify-email", "/v1/auth/resend-code");
 
-    private static final class Window {
-        long start;
-        int count;
-    }
-
-    private final Map<String, Window> windows = new ConcurrentHashMap<>();
+    private final IpWindows windows = new IpWindows();
+    private final IpWindows authWindows = new IpWindows();
     private final AppProps props;
     private final ObjectMapper om;
 
@@ -40,20 +39,12 @@ public class RateLimitFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
             throws ServletException, IOException {
         long now = System.currentTimeMillis();
-        Window w = windows.computeIfAbsent(req.getRemoteAddr(), k -> new Window());
-        int count;
-        long retryAfterSec;
-        synchronized (w) {
-            if (now - w.start >= WINDOW_MS) {
-                w.start = now;
-                w.count = 0;
-            }
-            count = ++w.count;
-            retryAfterSec = Math.max(1, (WINDOW_MS - (now - w.start)) / 1000);
+        String ip = req.getRemoteAddr();
+        long retryAfterSec = windows.hit(ip, props.inboundRateLimit(), now);
+        if (retryAfterSec == 0 && GUESSABLE.contains(req.getRequestURI())) {
+            retryAfterSec = authWindows.hit(ip, AUTH_LIMIT, now);
         }
-        if (windows.size() > 10_000) windows.entrySet().removeIf(e -> now - e.getValue().start >= WINDOW_MS);
-
-        if (count > props.inboundRateLimit()) {
+        if (retryAfterSec > 0) {
             res.setStatus(429);
             res.setHeader("Retry-After", String.valueOf(retryAfterSec));
             res.setContentType("application/json");

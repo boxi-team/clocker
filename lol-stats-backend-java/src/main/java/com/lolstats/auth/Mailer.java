@@ -22,6 +22,10 @@ public class Mailer {
     public Mailer(MailProps props) {
         this.props = props;
         if (props.host().isBlank()) {
+            if (props.required()) {
+                throw new IllegalStateException("MAIL_REQUIRED is true but MAIL_HOST is not set: verification emails cannot be sent");
+            }
+            log.warn("MAIL_HOST is not set: verification codes are only written to this log (fine for local development)");
             this.sender = null;
             return;
         }

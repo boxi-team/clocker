@@ -23,7 +23,7 @@ class LiveControllerTest {
     @BeforeEach
     void setUp() {
         live = mock(LiveGameService.class);
-        LiveController controller = new LiveController(live);
+        LiveController controller = new LiveController(live, new com.lolstats.config.RiotLookupLimit());
         mvc = MockMvcBuilders.standaloneSetup(controller)
                 .setControllerAdvice(new GlobalExceptionHandler())
                 .build();

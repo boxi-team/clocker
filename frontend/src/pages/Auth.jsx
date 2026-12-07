@@ -191,14 +191,14 @@ export default function Auth({ onLoginSuccess }) {
 
                 {/* Header */}
                 <div className="relative mb-6 text-center">
-                    <div className="mx-auto mb-3 inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-accent">
+                    <div className="mx-auto mb-3 inline-flex items-center gap-2 rounded-full border border-fg/10 bg-fg/[0.04] px-3.5 py-1 text-xs font-semibold uppercase tracking-wider text-accent">
                         <Sparkles size={13} />
                         <span>Secure Authentication</span>
                     </div>
-                    <h1 className="font-display text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                    <h1 className="font-display text-2xl font-bold tracking-tight text-fg sm:text-3xl">
                         {mode === 'verify' ? 'Email Verification' : mode === 'login' ? 'Sign In' : 'Create an Account'}
                     </h1>
-                    <p className="mt-1 text-sm text-white/55">
+                    <p className="mt-1 text-sm text-fg/55">
                         {mode === 'verify'
                             ? `Enter the 6-digit verification code sent to your email to activate your account.`
                             : mode === 'login'
@@ -209,14 +209,14 @@ export default function Auth({ onLoginSuccess }) {
 
                 {/* Tab switcher between Login and Register */}
                 {mode !== 'verify' && (
-                    <div className="mb-6 flex rounded-xl border border-white/[0.08] bg-white/[0.03] p-1">
+                    <div className="mb-6 flex rounded-xl border border-fg/[0.08] bg-fg/[0.03] p-1">
                         <button
                             type="button"
                             onClick={() => { setMode('login'); setError(''); setInfo(''); }}
                             className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-semibold transition ${
                                 mode === 'login'
                                     ? 'bg-accent text-ink font-bold shadow-lg shadow-accent/25'
-                                    : 'text-white/60 hover:bg-white/[0.05] hover:text-white'
+                                    : 'text-fg/60 hover:bg-fg/[0.05] hover:text-fg'
                             }`}
                         >
                             <LogIn size={14} />
@@ -229,7 +229,7 @@ export default function Auth({ onLoginSuccess }) {
                             className={`flex flex-1 items-center justify-center gap-2 rounded-lg py-2.5 text-xs font-semibold transition ${
                                 mode === 'register'
                                     ? 'bg-accent text-ink font-bold shadow-lg shadow-accent/25'
-                                    : 'text-white/60 hover:bg-white/[0.05] hover:text-white'
+                                    : 'text-fg/60 hover:bg-fg/[0.05] hover:text-fg'
                             }`}
                         >
                             <UserPlus size={14} />
@@ -240,8 +240,8 @@ export default function Auth({ onLoginSuccess }) {
 
                 {/* Error Banner */}
                 {error && (
-                    <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-red-500/30 bg-red-500/10 p-3 text-xs text-red-200">
-                        <AlertCircle size={15} className="shrink-0 text-red-400" />
+                    <div className="mb-4 flex items-center gap-2.5 rounded-xl border border-loss/30 bg-loss/10 p-3 text-xs text-loss">
+                        <AlertCircle size={15} className="shrink-0 text-loss" />
                         <span>{error}</span>
                     </div>
                 )}
@@ -258,15 +258,15 @@ export default function Auth({ onLoginSuccess }) {
                 {mode === 'login' && (
                     <form onSubmit={handleLogin} className="space-y-4">
                         <div>
-                            <label className="mb-1 block text-xs font-medium text-white/70">Email Address</label>
-                            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
-                                <Mail size={15} className="text-white/40" />
+                            <label className="mb-1 block text-xs font-medium text-fg/70">Email Address</label>
+                            <div className="flex items-center gap-2 rounded-xl border border-fg/10 bg-fg/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
+                                <Mail size={15} className="text-fg/40" />
                                 <input
                                     type="email"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     placeholder="your@email.com"
-                                    className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/30"
+                                    className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg/30"
                                     required
                                     autoFocus
                                 />
@@ -274,15 +274,15 @@ export default function Auth({ onLoginSuccess }) {
                         </div>
 
                         <div>
-                            <label className="mb-1 block text-xs font-medium text-white/70">Password</label>
-                            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
-                                <Lock size={15} className="text-white/40" />
+                            <label className="mb-1 block text-xs font-medium text-fg/70">Password</label>
+                            <div className="flex items-center gap-2 rounded-xl border border-fg/10 bg-fg/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
+                                <Lock size={15} className="text-fg/40" />
                                 <input
                                     type="password"
                                     value={password}
                                     onChange={(e) => setPassword(e.target.value)}
                                     placeholder="••••••••"
-                                    className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/30"
+                                    className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg/30"
                                     required
                                 />
                             </div>
@@ -291,7 +291,7 @@ export default function Auth({ onLoginSuccess }) {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-bold text-ink shadow-[0_0_25px_-5px_rgba(94,225,255,0.6)] transition hover:bg-white active:scale-[0.98] disabled:opacity-50"
+                            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-bold text-ink shadow-[0_0_25px_-5px_color-mix(in_oklab,var(--color-accent)_60%,transparent)] transition hover:bg-fg active:scale-[0.98] disabled:opacity-50"
                         >
                             <LogIn size={15} />
                             <span>{loading ? 'Signing in...' : 'Sign In'}</span>
@@ -301,9 +301,9 @@ export default function Auth({ onLoginSuccess }) {
                             <button
                                 type="button"
                                 onClick={() => { setMode('register'); setError(''); }}
-                                className="text-xs text-white/50 hover:text-accent transition"
+                                className="text-xs text-fg/50 hover:text-accent transition"
                             >
-                                Don&apos;t have an account yet? <strong className="font-semibold text-white">Create one</strong>
+                                Don&apos;t have an account yet? <strong className="font-semibold text-fg">Create one</strong>
                             </button>
                         </div>
                     </form>
@@ -313,15 +313,15 @@ export default function Auth({ onLoginSuccess }) {
                 {mode === 'register' && (
                     <form onSubmit={handleRegister} className="space-y-4">
                         <div>
-                            <label className="mb-1 block text-xs font-medium text-white/70">Username</label>
-                            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
-                                <User size={15} className="text-white/40" />
+                            <label className="mb-1 block text-xs font-medium text-fg/70">Username</label>
+                            <div className="flex items-center gap-2 rounded-xl border border-fg/10 bg-fg/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
+                                <User size={15} className="text-fg/40" />
                                 <input
                                     type="text"
                                     value={username}
                                     onChange={(e) => setUsername(e.target.value)}
                                     placeholder="Your username"
-                                    className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/30"
+                                    className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg/30"
                                     required
                                     autoFocus
                                 />
@@ -329,17 +329,17 @@ export default function Auth({ onLoginSuccess }) {
                         </div>
 
                         <div>
-                            <label className="mb-1 block text-xs font-medium text-white/70">
+                            <label className="mb-1 block text-xs font-medium text-fg/70">
                                 Email (where you will receive the verification code)
                             </label>
-                            <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
-                                <Mail size={15} className="text-white/40" />
+                            <div className="flex items-center gap-2 rounded-xl border border-fg/10 bg-fg/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
+                                <Mail size={15} className="text-fg/40" />
                                 <input
                                     type="email"
                                     value={email}
                                     onChange={(e) => setEmail(e.target.value)}
                                     placeholder="your@email.com"
-                                    className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/30"
+                                    className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg/30"
                                     required
                                 />
                             </div>
@@ -347,30 +347,30 @@ export default function Auth({ onLoginSuccess }) {
 
                         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-white/70">Password</label>
-                                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
-                                    <Lock size={15} className="text-white/40" />
+                                <label className="mb-1 block text-xs font-medium text-fg/70">Password</label>
+                                <div className="flex items-center gap-2 rounded-xl border border-fg/10 bg-fg/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
+                                    <Lock size={15} className="text-fg/40" />
                                     <input
                                         type="password"
                                         value={password}
                                         onChange={(e) => setPassword(e.target.value)}
                                         placeholder="Min. 6 characters"
-                                        className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/30"
+                                        className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg/30"
                                         required
                                     />
                                 </div>
                             </div>
 
                             <div>
-                                <label className="mb-1 block text-xs font-medium text-white/70">Confirm Password</label>
-                                <div className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
-                                    <Lock size={15} className="text-white/40" />
+                                <label className="mb-1 block text-xs font-medium text-fg/70">Confirm Password</label>
+                                <div className="flex items-center gap-2 rounded-xl border border-fg/10 bg-fg/[0.05] p-2.5 pl-3 focus-within:border-accent/60">
+                                    <Lock size={15} className="text-fg/40" />
                                     <input
                                         type="password"
                                         value={confirmPassword}
                                         onChange={(e) => setConfirmPassword(e.target.value)}
                                         placeholder="Repeat password"
-                                        className="w-full bg-transparent text-sm text-white outline-none placeholder:text-white/30"
+                                        className="w-full bg-transparent text-sm text-fg outline-none placeholder:text-fg/30"
                                         required
                                     />
                                 </div>
@@ -378,18 +378,18 @@ export default function Auth({ onLoginSuccess }) {
                         </div>
 
                         {/* Optional Riot Account Link right at registration */}
-                        <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+                        <div className="rounded-xl border border-fg/10 bg-fg/[0.02] p-3">
                             <label className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-accent">
                                 <Link2 size={13} />
                                 <span>Optional Riot ID Linking (can also be done later)</span>
                             </label>
-                            <div className="flex items-center gap-2 rounded-lg border border-white/10 bg-white/[0.04] p-1.5 pl-2.5">
+                            <div className="flex items-center gap-2 rounded-lg border border-fg/10 bg-fg/[0.04] p-1.5 pl-2.5">
                                 <input
                                     type="text"
                                     value={riotId}
                                     onChange={(e) => setRiotId(e.target.value)}
                                     placeholder="e.g. Caps#EUW or Faker#KR1"
-                                    className="w-full bg-transparent text-xs text-white outline-none placeholder:text-white/30"
+                                    className="w-full bg-transparent text-xs text-fg outline-none placeholder:text-fg/30"
                                 />
                                 <RegionSelect value={region} onChange={setRegion} options={REGION_LIST} />
                             </div>
@@ -398,7 +398,7 @@ export default function Auth({ onLoginSuccess }) {
                         <button
                             type="submit"
                             disabled={loading}
-                            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-bold text-ink shadow-[0_0_25px_-5px_rgba(94,225,255,0.6)] transition hover:bg-white active:scale-[0.98] disabled:opacity-50"
+                            className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-bold text-ink shadow-[0_0_25px_-5px_color-mix(in_oklab,var(--color-accent)_60%,transparent)] transition hover:bg-fg active:scale-[0.98] disabled:opacity-50"
                         >
                             <Send size={15} />
                             <span>{loading ? 'Sending code...' : 'Create Account & Send Code'}</span>
@@ -409,9 +409,9 @@ export default function Auth({ onLoginSuccess }) {
                             <button
                                 type="button"
                                 onClick={() => { setMode('login'); setError(''); }}
-                                className="text-xs text-white/50 hover:text-accent transition"
+                                className="text-xs text-fg/50 hover:text-accent transition"
                             >
-                                Already have an account? <strong className="font-semibold text-white">Sign In</strong>
+                                Already have an account? <strong className="font-semibold text-fg">Sign In</strong>
                             </button>
                         </div>
                     </form>
@@ -424,13 +424,13 @@ export default function Auth({ onLoginSuccess }) {
                             <div className="mx-auto mb-2 grid h-12 w-12 place-items-center rounded-2xl bg-accent/20 text-accent ring-1 ring-accent/30">
                                 <Mail size={24} />
                             </div>
-                            <p className="text-xs text-white/60">We sent a verification code to:</p>
-                            <p className="font-semibold text-white text-sm">{email}</p>
+                            <p className="text-xs text-fg/60">We sent a verification code to:</p>
+                            <p className="font-semibold text-fg text-sm">{email}</p>
                         </div>
 
                         {/* 6 Digit Input Boxes */}
                         <div>
-                            <label className="mb-2 block text-center text-xs font-medium text-white/70">
+                            <label className="mb-2 block text-center text-xs font-medium text-fg/70">
                                 Enter the 6-digit code
                             </label>
                             <div className="flex justify-center gap-2 sm:gap-3" onPaste={handleOtpPaste}>
@@ -444,7 +444,7 @@ export default function Auth({ onLoginSuccess }) {
                                         value={digit}
                                         onChange={(e) => handleOtpChange(i, e.target.value)}
                                         onKeyDown={(e) => handleOtpKeyDown(i, e)}
-                                        className="h-12 w-11 rounded-xl border border-white/15 bg-white/[0.05] text-center font-display text-xl font-bold text-white outline-none transition focus:border-accent focus:bg-accent/10 focus:shadow-[0_0_15px_rgba(94,225,255,0.3)] sm:h-14 sm:w-13"
+                                        className="h-12 w-11 rounded-xl border border-fg/15 bg-fg/[0.05] text-center font-display text-xl font-bold text-fg outline-none transition focus:border-accent focus:bg-accent/10 focus:shadow-[0_0_15px_color-mix(in_oklab,var(--color-accent)_30%,transparent)] sm:h-14 sm:w-13"
                                         autoFocus={i === 0}
                                     />
                                 ))}
@@ -455,17 +455,17 @@ export default function Auth({ onLoginSuccess }) {
                             type="button"
                             onClick={() => submitVerification()}
                             disabled={loading || otp.join('').length < 6}
-                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-bold text-ink shadow-[0_0_25px_-5px_rgba(94,225,255,0.6)] transition hover:bg-white active:scale-[0.98] disabled:opacity-50"
+                            className="flex w-full items-center justify-center gap-2 rounded-xl bg-accent py-3 text-sm font-bold text-ink shadow-[0_0_25px_-5px_color-mix(in_oklab,var(--color-accent)_60%,transparent)] transition hover:bg-fg active:scale-[0.98] disabled:opacity-50"
                         >
                             <CheckCircle2 size={16} />
                             <span>{loading ? 'Verifying...' : 'Verify & Sign In'}</span>
                         </button>
 
-                        <div className="flex items-center justify-between border-t border-white/10 pt-3 text-xs">
+                        <div className="flex items-center justify-between border-t border-fg/10 pt-3 text-xs">
                             <button
                                 type="button"
                                 onClick={() => { setMode('register'); setError(''); }}
-                                className="text-white/50 hover:text-white"
+                                className="text-fg/50 hover:text-fg"
                             >
                                 Change email
                             </button>
@@ -486,7 +486,7 @@ export default function Auth({ onLoginSuccess }) {
                 )}
 
                 {/* Footer security note */}
-                <div className="mt-6 flex items-center justify-center gap-2 text-center text-[11px] text-white/35">
+                <div className="mt-6 flex items-center justify-center gap-2 text-center text-[11px] text-fg/35">
                     <Shield size={12} className="text-accent/60" />
                     <span>Encrypted Connection · Secure Email Verification</span>
                 </div>

@@ -32,7 +32,7 @@ export default function Stage({ blobs = false, fixed = false, fade = false, edge
           <div className="bg-noise absolute inset-0" />
           {edge && (
               <>
-                <div className="absolute inset-x-0 top-0 h-px bg-white/10" />
+                <div className="absolute inset-x-0 top-0 h-px bg-fg/10" />
                 <div className="edge-glow absolute inset-x-0 top-0 h-40" />
                 <div className="edge-line absolute inset-x-0 top-0 h-px" />
               </>

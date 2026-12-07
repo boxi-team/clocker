@@ -1,6 +1,7 @@
 import { useLayoutEffect, useEffect, useRef, useState } from 'react';
-import { Home, Radio, ListOrdered, Trophy, User, Search } from 'lucide-react';
-import logo from '../assets/logo.png';
+import { Home, Radio, ListOrdered, Trophy, User, Search, Sun, Moon } from 'lucide-react';
+import Logo from './Logo';
+import SearchSuggest from './SearchSuggest';
 import { useAuth } from '../hooks/useAuth';
 
 // Profile este ULTIMUL element din navbar, exact cum a cerut userul
@@ -20,6 +21,32 @@ const frame = (r, o = {}) => ({ left: `${r.left}px`, top: `${r.top}px`, width: `
 const dot = (r, o = {}) => frame({ left: r.left + r.w / 2 - r.h / 2, top: r.top, w: r.h, h: r.h, rad: r.h / 2 }, o);
 
 // viewing: Riot ID of another player whose profile is open (null = own profile)
+// Cycles through the theme files in src/themes (data-theme = file name); index.html applies the saved one on load.
+const THEMES = [['dark', 'Dark'], ['light-rose', 'Rose'], ['light-royal', 'Royal'], ['light-blue', 'Blue'], ['light-teal', 'Teal']];
+
+function ThemeToggle() {
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme || 'dark');
+  const i = THEMES.findIndex(([id]) => id === theme);   // -1 for an old/unknown saved value: next is Dark
+  const [next, nextLabel] = THEMES[(i + 1) % THEMES.length];
+  const flip = () => {
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch { /* private mode: theme just won't persist */ }
+    setTheme(next);
+  };
+  // Browser UI color (mobile address bar) follows the page background of the active theme.
+  useEffect(() => {
+    const ink = getComputedStyle(document.documentElement).getPropertyValue('--color-ink').trim();
+    if (ink) document.querySelector('meta[name="theme-color"]')?.setAttribute('content', ink);
+  }, [theme]);
+  const Icon = theme === 'dark' ? Moon : Sun;
+  return (
+      <button onClick={flip} title={`Theme: ${THEMES[i]?.[1] ?? 'Dark'} (next: ${nextLabel})`} aria-label={`Switch to ${nextLabel} theme`}
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-fg/[0.08] bg-fg/[0.04] text-fg/60 transition hover:text-fg outline-none focus-visible:ring-2 focus-visible:ring-accent/60">
+        <Icon size={16} aria-hidden />
+      </button>
+  );
+}
+
 export default function Navbar({ page, onNavigate, onSearch, viewing = null }) {
   const [q, setQ] = useState('');
   const navRef = useRef(null);
@@ -103,7 +130,7 @@ export default function Navbar({ page, onNavigate, onSearch, viewing = null }) {
   const submit = (e) => { e.preventDefault(); if (q.trim()) { onSearch(q.trim(), searchRegion); setQ(''); } };
 
   return (
-      <header className="fixed inset-x-0 top-0 z-50 border-b border-white/[0.08] bg-white/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_8px_32px_-12px_rgba(0,0,0,.5)] backdrop-blur-(--nav-blur) backdrop-saturate-150">
+      <header className="fixed inset-x-0 top-0 z-50 border-b border-fg/[0.08] bg-fg/[0.04] shadow-[inset_0_1px_0_rgba(255,255,255,.06),0_8px_32px_-12px_rgba(0,0,0,.5)] backdrop-blur-(--nav-blur) backdrop-saturate-150">
         <div className="mx-auto flex max-w-7xl items-center gap-4 px-4 py-3">
           {/* Logo */}
           <button
@@ -111,28 +138,25 @@ export default function Navbar({ page, onNavigate, onSearch, viewing = null }) {
               style={{ cursor: 'pointer' }}
               className="flex items-center gap-2.5 rounded-lg font-display text-lg font-bold tracking-tight outline-none focus-visible:ring-2 focus-visible:ring-accent/60"
           >
-            <img
-                src={logo}
-                alt=""
-                style={{ cursor: 'pointer' }}
-                className="h-9 w-9 rounded-lg object-contain"
-            />
+            <Logo className="h-10 w-10" />
             <span style={{ cursor: 'pointer' }}>boxi<span className="text-accent-shine">.gg</span></span>
           </button>
 
           {/* Search bar */}
           <form onSubmit={submit} role="search"
-                className="hidden items-center gap-2 rounded-lg border border-white/[0.08] bg-white/[0.04] px-3 py-1.5 transition focus-within:border-accent/50 focus-within:bg-white/[0.06] md:flex">
-            <Search size={14} className="text-white/40" aria-hidden />
+                className="relative hidden items-center gap-2 rounded-lg border border-fg/[0.08] bg-fg/[0.04] px-3 py-1.5 transition focus-within:border-accent/50 focus-within:bg-fg/[0.06] md:flex">
+            <Search size={14} className="text-fg/40" aria-hidden />
             <label htmlFor="nav-search" className="sr-only">Search Riot ID</label>
-            <input id="nav-search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search Riot ID"
-                   className="w-44 bg-transparent text-sm outline-none placeholder:text-white/35" />
-            <kbd className="rounded border border-white/10 px-1.5 font-sans text-[10px] text-white/35">{searchRegion}</kbd>
+            <SearchSuggest id="nav-search" value={q} onChange={setQ} region={searchRegion}
+                           onPickPlayer={(id, region) => { onSearch(id, region); setQ(''); }}
+                           placeholder="Search Riot ID"
+                           className="w-44 bg-transparent text-sm outline-none placeholder:text-fg/35" />
+            <kbd className="rounded border border-fg/10 px-1.5 font-sans text-[10px] text-fg/35">{searchRegion}</kbd>
           </form>
 
           {/* Navigation Bar: Home, Live Game, Tier Lists, Leaderboards, and PROFILE as the last item! */}
-          <nav ref={navRef} aria-label="Main" className="no-scrollbar relative ml-auto flex gap-0.5 overflow-x-auto rounded-xl border border-white/[0.06] bg-white/[0.03] p-1">
-            <span ref={indRef} aria-hidden className="pointer-events-none absolute opacity-0 bg-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,.08)]" />
+          <nav ref={navRef} aria-label="Main" className="no-scrollbar relative ml-auto flex gap-0.5 overflow-x-auto rounded-xl border border-fg/[0.06] bg-fg/[0.03] p-1">
+            <span ref={indRef} aria-hidden className="pointer-events-none absolute opacity-0 bg-fg/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,.08)]" />
             {TABS.map(([id, label, Icon]) => {
               const active = page === id;
               const on = lit === id;
@@ -144,7 +168,7 @@ export default function Navbar({ page, onNavigate, onSearch, viewing = null }) {
 
               return (
                   <button key={id} ref={(el) => { tabRefs.current[id] = el; }} onClick={() => onNavigate(id)} aria-current={active ? 'page' : undefined}
-                          className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-accent/60 ${on ? 'text-white' : 'text-white/55 hover:bg-white/[0.05] hover:text-white/90'}`}>
+                          className={`relative z-10 flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium outline-none transition focus-visible:ring-2 focus-visible:ring-accent/60 ${on ? 'text-fg' : 'text-fg/55 hover:bg-fg/[0.05] hover:text-fg/90'}`}>
                     <Icon size={15} className={on ? 'text-accent' : ''} aria-hidden />
                     {/* key: a new name remounts the span, so it plays the rise animation */}
                     <span key={tabLabel} className={id === 'profile' ? 'animate-rise' : undefined}>{tabLabel}</span>
@@ -152,6 +176,7 @@ export default function Navbar({ page, onNavigate, onSearch, viewing = null }) {
               );
             })}
           </nav>
+          <ThemeToggle />
         </div>
       </header>
   );

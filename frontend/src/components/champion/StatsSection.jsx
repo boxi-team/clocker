@@ -26,8 +26,8 @@ function Base({ s }) {
                    className="mb-5 w-full accent-[var(--color-accent)]" />
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
                 {rows.map(([k, v, d]) => (
-                    <div key={k} className="flex justify-between border-b border-white/[0.05] pb-1.5 text-sm">
-                        <dt className="text-white/50">{k}</dt><dd className="font-semibold tabular-nums">{num(v, d)}</dd>
+                    <div key={k} className="flex justify-between border-b border-fg/[0.05] pb-1.5 text-sm">
+                        <dt className="text-fg/50">{k}</dt><dd className="font-semibold tabular-nums">{num(v, d)}</dd>
                     </div>
                 ))}
             </dl>
@@ -48,8 +48,8 @@ function Performance({ st }) {
             <div className="mb-4 flex items-center justify-between"><Label>Performance</Label>{st.lowSample && <span className="mb-3"><LowSample /></span>}</div>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-3">
                 {rows.map(([k, v, c]) => (
-                    <div key={k} className="flex justify-between border-b border-white/[0.05] pb-1.5 text-sm">
-                        <dt className="text-white/50">{k}</dt><dd className={`font-semibold tabular-nums ${c ?? ''}`}>{v}</dd>
+                    <div key={k} className="flex justify-between border-b border-fg/[0.05] pb-1.5 text-sm">
+                        <dt className="text-fg/50">{k}</dt><dd className={`font-semibold tabular-nums ${c ?? ''}`}>{v}</dd>
                     </div>
                 ))}
             </dl>

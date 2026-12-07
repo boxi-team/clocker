@@ -10,6 +10,7 @@ import com.lolstats.jobs.Progress;
 import com.lolstats.riot.RiotClient;
 import java.util.Map;
 import java.util.function.Consumer;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -51,9 +52,8 @@ class LeaderboardServiceTest {
                 OM.readTree("[{\"puuid\":\"p2\",\"rank\":\"I\",\"leaguePoints\":80,\"wins\":20,\"losses\":10}]"));
         when(riot.divisionEntries(eq("euw1"), any(), any(), eq("I"), eq(2))).thenReturn(OM.readTree("[]"));
 
-        // Existing player check
-        when(db.exists(contains("FROM players WHERE puuid = ?"), eq("p1"))).thenReturn(true);
-        when(db.exists(contains("FROM players WHERE puuid = ?"), eq("p2"))).thenReturn(false);
+        // One lookup per tier: p1 is known with a recently checked name, p2 is new
+        when(db.rows(contains("FROM players WHERE puuid = ANY"), any())).thenReturn(List.of(Map.of("puuid", "p1")));
 
         // Fetching new player p2
         when(riot.accountByPuuid("euw1", "p2")).thenReturn(OM.readTree("{\"gameName\":\"G2Caps\",\"tagLine\":\"EUW\"}"));
@@ -67,5 +67,7 @@ class LeaderboardServiceTest {
         assertTrue(result.newPlayers() > 0);
         verify(progress, atLeastOnce()).update(anyInt(), anyInt());
         verify(db, atLeastOnce()).update(contains("DELETE FROM leaderboard_entries"), any(), any());
+        verify(riot, never()).accountByPuuid("euw1", "p1"); // fresh name: no Riot call
+        verify(db, never()).exists(any(), any());          // no per-player query any more
     }
 }

@@ -10,6 +10,7 @@ import com.lolstats.common.Domain;
 import com.lolstats.common.ErrorCode;
 import com.lolstats.common.Q;
 import com.lolstats.config.AppProps;
+import com.lolstats.config.RiotLookupLimit;
 import com.lolstats.data.Catalog;
 import com.lolstats.data.Catalog.ChampionIndex;
 import com.lolstats.data.Catalog.ChampionRef;
@@ -48,9 +49,11 @@ public class PlayerController {
     private final PlayerQueries queries;
     private final JobService jobs;
     private final AppProps props;
+    private final RiotLookupLimit riotLimit;
 
     public PlayerController(Db db, Catalog catalog, DDragonClient dd, PlayerService players, PlayerQueries queries,
-                            JobService jobs, AppProps props) {
+                            JobService jobs, AppProps props, RiotLookupLimit riotLimit) {
+        this.riotLimit = riotLimit;
         this.db = db;
         this.catalog = catalog;
         this.dd = dd;
@@ -77,6 +80,7 @@ public class PlayerController {
             // Not in the database yet: load it from Riot (throws PLAYER_NOT_FOUND if the Riot ID does not exist),
             // exactly like the profile endpoint does, so the order of the frontend's calls does not matter.
             log.info("[player] {}#{} not in db, loading from Riot", w.gameName(), w.tagLine());
+            riotLimit.check();
             player = players.fetchAndStorePlayer(w.region(), w.gameName(), w.tagLine());
             startRefresh(player, true);
         }
@@ -128,6 +132,7 @@ public class PlayerController {
         long t1 = System.nanoTime();
         boolean created = player == null;
         if (created) {
+            riotLimit.check(); // unknown player: looked up on Riot
             player = players.fetchAndStorePlayer(w.region(), w.gameName(), w.tagLine());
             long t2 = System.nanoTime();
             startRefresh(player, true);
@@ -177,8 +182,24 @@ public class PlayerController {
         Q q = new Q(query);
         List<Domain.QueueInfo> queues = profileQueues(q);
         int count = q.integer("count", 1, 20, 20);
+        claimOlderSlot(player.puuid());
         PlayerService.ImportResult r = players.importOlderMatches(player.puuid(), queues, count);
         return ok(obj("stored", r.stored(), "skipped", r.skipped(), "existing", r.existing()));
+    }
+
+    /**
+     * One "Load more" per player per cooldown: a click costs ~35 Riot calls, and the API key is shared by the whole
+     * site. Claimed with a single conditional UPDATE, so two parallel clicks cannot both pass.
+     */
+    private void claimOlderSlot(String puuid) {
+        int cooldown = props.refreshCooldownSeconds();
+        if (db.update("UPDATE players SET last_older_requested_at = now() WHERE puuid = ? AND (last_older_requested_at IS NULL "
+                + "OR last_older_requested_at < now() - make_interval(secs => ?))", puuid, cooldown) > 0) return;
+        Map<String, Object> r = db.one("SELECT GREATEST(1, ceil(? - extract(epoch FROM now() - last_older_requested_at)))::int AS wait "
+                + "FROM players WHERE puuid = ?", cooldown, puuid);
+        int wait = r == null || r.get("wait") == null ? cooldown : Db.i(r, "wait");
+        throw new AppException(429, ErrorCode.REFRESH_COOLDOWN,
+                "Older matches were loaded recently. Try again in " + wait + "s.", null, wait);
     }
 
     // ---- match list ----
