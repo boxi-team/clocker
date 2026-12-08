@@ -679,9 +679,12 @@ public class CrawlerMain {
                 + "items, boots, completed_items, core_items, spell1, spell2, "
                 + "primary_style, sub_style, keystone, primary_perks, secondary_perks, stat_shards, "
                 + "skill_order, skill_max_order, starting_items, item_order, "
-                + "patch, queue_id, region, tier_bucket, game_creation, game_duration) VALUES ("
+                + "patch, queue_id, region, tier_bucket, game_creation, game_duration, "
+                + "damage_to_turrets, damage_to_objectives, damage_taken, damage_mitigated, "
+                + "wards_placed, wards_killed, heal_shield_allies, cc_time) VALUES ("
                 + "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::int[],?,?::int[],?::int[],?,?,"
-                + "?,?,?,?::int[],?::int[],?::int[],?,?,?::int[],?::int[],?,?,?,?,?,?)";
+                + "?,?,?,?::int[],?::int[],?::int[],?,?,?::int[],?::int[],?,?,?,?,?,?,"
+                + "?,?,?,?,?,?,?,?)";
 
         try (PreparedStatement ps = conn.prepareStatement(pSql)) {
             for (JsonNode p : info.path("participants")) {
@@ -736,6 +739,14 @@ public class CrawlerMain {
                 ps.setString(36, tierBucket);
                 ps.setLong(37, gameCreation);
                 ps.setInt(38, gameDuration);
+                setIntOrNull(ps, 39, intOrNull(p, "damageDealtToTurrets"));
+                setIntOrNull(ps, 40, intOrNull(p, "damageDealtToObjectives"));
+                setIntOrNull(ps, 41, intOrNull(p, "totalDamageTaken"));
+                setIntOrNull(ps, 42, intOrNull(p, "damageSelfMitigated"));
+                setIntOrNull(ps, 43, intOrNull(p, "wardsPlaced"));
+                setIntOrNull(ps, 44, intOrNull(p, "wardsKilled"));
+                setIntOrNull(ps, 45, healShieldOnAllies(p));
+                setIntOrNull(ps, 46, intOrNull(p, "timeCCingOthers"));
                 ps.addBatch();
             }
             ps.executeBatch();
@@ -1031,6 +1042,25 @@ public class CrawlerMain {
     static String textOrNull(JsonNode n, String field) {
         JsonNode v = n.get(field);
         return v == null || v.isNull() ? null : v.asText();
+    }
+
+    /** An int field of a participant, or null when Riot did not send it. */
+    static Integer intOrNull(JsonNode n, String field) {
+        JsonNode v = n.get(field);
+        return v == null || v.isNull() ? null : v.asInt();
+    }
+
+    /** Healing plus shielding done on teammates, or null when Riot sent neither. */
+    static Integer healShieldOnAllies(JsonNode p) {
+        Integer heal = intOrNull(p, "totalHealsOnTeammates");
+        Integer shield = intOrNull(p, "totalDamageShieldedOnTeammates");
+        if (heal == null && shield == null) return null;
+        return (heal == null ? 0 : heal) + (shield == null ? 0 : shield);
+    }
+
+    static void setIntOrNull(PreparedStatement ps, int index, Integer value) throws SQLException {
+        if (value != null) ps.setInt(index, value);
+        else ps.setNull(index, Types.INTEGER);
     }
 
     static String intArray(List<Integer> v) {

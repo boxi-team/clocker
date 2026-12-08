@@ -222,7 +222,11 @@ public class MatchIngestService {
                         ti == null ? null : ti.skillOrder(), ti == null ? null : ti.skillMaxOrder(),
                         ti == null ? null : Db.intArray(ti.startingItems()),
                         Db.intArray(itemOrder),
-                        patch, queueId, region, tierBucket, gameCreation, gameDuration});
+                        patch, queueId, region, tierBucket, gameCreation, gameDuration,
+                        intOrNull(p, "damageDealtToTurrets"), intOrNull(p, "damageDealtToObjectives"),
+                        intOrNull(p, "totalDamageTaken"), intOrNull(p, "damageSelfMitigated"),
+                        intOrNull(p, "wardsPlaced"), intOrNull(p, "wardsKilled"),
+                        healShieldOnAllies(p), intOrNull(p, "timeCCingOthers")});
             }
             db.jdbc().batchUpdate("INSERT INTO match_participants ("
                     + "match_id, puuid, game_name, tag_line, team_id, champion_id, role, win, "
@@ -230,9 +234,12 @@ public class MatchIngestService {
                     + "items, boots, completed_items, core_items, spell1, spell2, "
                     + "primary_style, sub_style, keystone, primary_perks, secondary_perks, stat_shards, "
                     + "skill_order, skill_max_order, starting_items, item_order, "
-                    + "patch, queue_id, region, tier_bucket, game_creation, game_duration) VALUES ("
+                    + "patch, queue_id, region, tier_bucket, game_creation, game_duration, "
+                    + "damage_to_turrets, damage_to_objectives, damage_taken, damage_mitigated, "
+                    + "wards_placed, wards_killed, heal_shield_allies, cc_time) VALUES ("
                     + "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::int[],?,?::int[],?::int[],?,?,"
-                    + "?,?,?,?::int[],?::int[],?::int[],?,?,?::int[],?::int[],?,?,?,?,?,?)", participantRows);
+                    + "?,?,?,?::int[],?::int[],?::int[],?,?,?::int[],?::int[],?,?,?,?,?,?,"
+                    + "?,?,?,?,?,?,?,?)", participantRows);
 
             List<Object[]> banRows = new ArrayList<>();
             for (JsonNode team : info.path("teams")) {
@@ -253,5 +260,19 @@ public class MatchIngestService {
     private static String textOrNull(JsonNode n, String field) {
         JsonNode v = n.get(field);
         return v == null || v.isNull() ? null : v.asText();
+    }
+
+    /** An int field of a participant, or null when Riot did not send it. */
+    static Integer intOrNull(JsonNode n, String field) {
+        JsonNode v = n.get(field);
+        return v == null || v.isNull() ? null : v.asInt();
+    }
+
+    /** Healing plus shielding done on teammates, or null when Riot sent neither. */
+    static Integer healShieldOnAllies(JsonNode p) {
+        Integer heal = intOrNull(p, "totalHealsOnTeammates");
+        Integer shield = intOrNull(p, "totalDamageShieldedOnTeammates");
+        if (heal == null && shield == null) return null;
+        return (heal == null ? 0 : heal) + (shield == null ? 0 : shield);
     }
 }
