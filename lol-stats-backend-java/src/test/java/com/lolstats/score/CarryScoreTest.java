@@ -91,4 +91,33 @@ class CarryScoreTest {
                 CarryScoreService.rankCandidates("16.23", null, "unranked"), "mid", "dpm", rows).source());
         assertNull(CarryScoreService.pick(cands, "mid", "cspm", rows));
     }
+
+    @Test
+    void playerSummaryAveragesScoredMatches() {
+        List<Map<String, Object>> matches = List.of(
+                matchScore("mid", 80.0, 70.0, true),
+                matchScore("mid", 60.0, 50.0, false),
+                matchScore("support", 40.0, 30.0, false),
+                matchScore(null, null, null, false)); // no role: not counted
+        Map<String, Object> s = CarryScoreService.summarize(matches);
+        assertEquals(3, s.get("games"));
+        assertEquals(60.0, (Double) s.get("carryScore"), 1e-9);
+        assertEquals(50.0, (Double) s.get("carryScoreAll"), 1e-9);
+        assertEquals(1L, s.get("mvps"));
+        @SuppressWarnings("unchecked")
+        Map<String, Map<String, Object>> byRole = (Map<String, Map<String, Object>>) s.get("byRole");
+        assertEquals(70.0, (Double) byRole.get("mid").get("carryScore"), 1e-9);
+        assertEquals(1, byRole.get("support").get("games"));
+        assertEquals(4, ((List<?>) s.get("matches")).size());
+        assertNull(CarryScoreService.summarize(List.of()).get("carryScore"));
+    }
+
+    private static Map<String, Object> matchScore(String role, Double score, Double all, boolean mvp) {
+        Map<String, Object> m = new java.util.HashMap<>();
+        m.put("role", role);
+        m.put("carryScore", score);
+        m.put("carryScoreAll", all);
+        m.put("mvp", mvp);
+        return m;
+    }
 }

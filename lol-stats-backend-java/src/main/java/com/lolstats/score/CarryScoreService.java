@@ -8,8 +8,10 @@ import com.lolstats.score.CarryScore.Baseline;
 import com.lolstats.score.CarryScore.Player;
 import com.lolstats.score.CarryScore.Result;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -120,8 +122,23 @@ public class CarryScoreService {
 
     /** Carry scores of the 10 players of a stored match, in the order of match_participants; empty if unknown. */
     public List<Map<String, Object>> scoreMatch(String matchId) {
-        List<Map<String, Object>> rows = db.rows("SELECT * FROM match_participants WHERE match_id = ?", matchId);
-        if (rows.isEmpty()) return List.of();
+        return scoreMatches(List.of(matchId)).getOrDefault(matchId, List.of());
+    }
+
+    /** Carry scores of several stored matches, read with one query, keyed by match id. */
+    public Map<String, List<Map<String, Object>>> scoreMatches(Collection<String> matchIds) {
+        Map<String, List<Map<String, Object>>> byMatch = new LinkedHashMap<>();
+        if (matchIds.isEmpty()) return byMatch;
+        for (Map<String, Object> r : db.rows("SELECT * FROM match_participants WHERE match_id = ANY(?::text[])",
+                Db.textArray(matchIds))) {
+            byMatch.computeIfAbsent(Db.s(r, "match_id"), k -> new ArrayList<>()).add(r);
+        }
+        Map<String, List<Map<String, Object>>> out = new LinkedHashMap<>();
+        byMatch.forEach((id, rows) -> out.put(id, scoreRows(rows)));
+        return out;
+    }
+
+    private List<Map<String, Object>> scoreRows(List<Map<String, Object>> rows) {
         String patch = Db.s(rows.get(0), "patch");
         String tier = Db.s(rows.get(0), "tier_bucket");
         String previous = previousPatch(patch);
@@ -157,6 +174,60 @@ public class CarryScoreService {
             m.put("mvp", score != null && place == 1);
         }
         return out;
+    }
+
+    /**
+     * A player's carry score over their last {@code count} matches of the given queues (KAN-168): the average
+     * (rank and all relative), the number of MVPs, the average per role and the score of each match, newest first.
+     */
+    public Map<String, Object> playerSummary(String puuid, List<Integer> queueIds, int count) {
+        List<String> ids = new ArrayList<>();
+        for (Map<String, Object> r : db.rows("SELECT match_id FROM match_participants "
+                        + "WHERE puuid = ? AND queue_id = ANY(?::int[]) ORDER BY game_creation DESC LIMIT ?",
+                puuid, Db.intArray(queueIds), count)) {
+            ids.add(Db.s(r, "match_id"));
+        }
+        Map<String, List<Map<String, Object>>> scores = scoreMatches(ids);
+        List<Map<String, Object>> mine = new ArrayList<>();
+        for (String id : ids) {
+            for (Map<String, Object> m : scores.getOrDefault(id, List.of())) {
+                if (!puuid.equals(m.get("puuid"))) continue;
+                mine.add(obj("matchId", id, "role", m.get("role"), "carryScore", m.get("carryScore"),
+                        "carryScoreAll", m.get("carryScoreAll"), "place", m.get("place"), "mvp", m.get("mvp")));
+            }
+        }
+        return summarize(mine);
+    }
+
+    /** Averages of a list of per-match scores (each with role, carryScore, carryScoreAll, mvp); null when none. */
+    static Map<String, Object> summarize(List<Map<String, Object>> matches) {
+        List<Map<String, Object>> scored = matches.stream().filter(m -> m.get("carryScore") != null).toList();
+        Map<String, List<Map<String, Object>>> byRole = new LinkedHashMap<>();
+        for (Map<String, Object> m : scored) {
+            byRole.computeIfAbsent(String.valueOf(m.get("role")), k -> new ArrayList<>()).add(m);
+        }
+        Map<String, Object> roles = new LinkedHashMap<>();
+        byRole.forEach((role, list) -> roles.put(role, obj("games", list.size(),
+                "carryScore", average(list, "carryScore"), "carryScoreAll", average(list, "carryScoreAll"))));
+        return obj(
+                "games", scored.size(),
+                "carryScore", average(scored, "carryScore"),
+                "carryScoreAll", average(scored, "carryScoreAll"),
+                "mvps", scored.stream().filter(m -> Boolean.TRUE.equals(m.get("mvp"))).count(),
+                "byRole", roles,
+                "matches", matches);
+    }
+
+    private static Double average(List<Map<String, Object>> list, String key) {
+        double sum = 0;
+        int n = 0;
+        for (Map<String, Object> m : list) {
+            Object v = m.get(key);
+            if (v == null) continue;
+            sum += ((Number) v).doubleValue();
+            n++;
+        }
+        return n == 0 ? null : Math.round(sum / n * 10) / 10.0;
     }
 
     private static List<Object> breakdown(Result r) {
