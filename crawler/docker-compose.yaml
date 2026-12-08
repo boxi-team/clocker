@@ -1,0 +1,8 @@
+services:
+  crawler:
+    image: boxi-crawler
+    container_name: crawler
+    build: .
+    env_file: .env
+    network_mode: host
+    restart: unless-stopped
