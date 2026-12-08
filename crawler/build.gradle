@@ -27,3 +27,7 @@ test {
 application {
     mainClass='com.lolstats.CrawlerMain'
 }
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}

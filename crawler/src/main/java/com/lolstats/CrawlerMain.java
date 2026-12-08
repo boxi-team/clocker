@@ -87,6 +87,7 @@ public class CrawlerMain {
     static String LEADERBOARD_REGIONS = env("LEADERBOARD_REGIONS", "eun1,euw1");
     static int    LEADERBOARD_SIZE    = Integer.parseInt(env("LEADERBOARD_SIZE", "50"));
     static String LEADERBOARD_TIME    = env("LEADERBOARD_TIME", "23:30");
+    static String BASELINES_TIME      = env("BASELINES_TIME", "04:00");
     static final ZoneId ZONE = ZoneId.of("Europe/Bucharest");
     static final String WORKER = hostName();
 
@@ -201,6 +202,7 @@ public class CrawlerMain {
     // Leaderboard-ul trece înaintea meciurilor: e luat imediat ce se termină tier-ul care rulează.
     static final int PRIORITY_MATCHES = 0;
     static final int PRIORITY_LEADERBOARD = 10;
+    static final int PRIORITY_BASELINES = 5;
 
     record Job(String id, String type, JsonNode payload, int priority) {}
 
@@ -275,6 +277,12 @@ public class CrawlerMain {
                     log("🗓 leaderboard %s pus în coadă", region);
                 }
             }
+            Instant baselinesSlot = lastSlot(ZonedDateTime.now(ZONE), LocalTime.parse(BASELINES_TIME));
+            boolean baselinesDone = exists(c, "SELECT 1 FROM crawler_jobs WHERE type = 'baselines' AND created_at >= ?",
+                    Timestamp.from(baselinesSlot));
+            if (!baselinesDone && enqueue(c, "baselines", OM.createObjectNode(), "baselines", PRIORITY_BASELINES)) {
+                log("🗓 recalcularea mediilor (role_baselines) pusă în coadă");
+            }
             if (!exists(c, "SELECT 1 FROM crawler_jobs WHERE type = 'matches' AND status IN ('queued','running')")) {
                 for (String tier : TIERS) {
                     enqueue(c, "matches", OM.createObjectNode().put("tier", tier), "matches:" + tier, PRIORITY_MATCHES);
@@ -298,6 +306,10 @@ public class CrawlerMain {
             case "leaderboard":
                 try (Connection conn = connect()) {
                     return refreshLeaderboard(conn, job.payload().path("region").asText(), progressOf(job));
+                }
+            case "baselines":
+                try (Connection conn = connect()) {
+                    return refreshBaselines(conn);
                 }
             default:
                 throw new IllegalStateException("tip de job necunoscut: " + job.type());
@@ -600,6 +612,92 @@ public class CrawlerMain {
             conn.rollback();
             throw e;
         }
+    }
+
+    // =====================================================================
+    //  BASELINES — mediile pentru carry score (role_baselines, KAN-164)
+    // =====================================================================
+    // Câte patch-uri recente se recalculează (cel curent + cel anterior, pentru fallback).
+    static final int BASELINE_PATCHES = 2;
+
+    /** "{0.01,0.02,...,0.99}": percentilele 1..99, ca parametru pentru percentile_cont. */
+    static final String PERCENTILE_FRACTIONS = java.util.stream.IntStream.rangeClosed(1, 99)
+            .mapToObj(i -> String.format(Locale.ROOT, "%.2f", i / 100.0))
+            .collect(Collectors.joining(",", "{", "}"));
+
+    /**
+     * Pentru fiecare patch, tier și rol: distribuția fiecărei statistici (percentilele 1..99), din meciurile
+     * ranked solo/duo. Rândurile cu tier = 'all' adună toate tier-urile (pentru "all relative").
+     * Statisticile care lipsesc (NULL la meciurile vechi) sunt sărite. Parametri: patch-urile, percentilele.
+     */
+    static final String BASELINES_SQL = """
+            WITH p AS (
+              SELECT mp.patch, mp.tier_bucket, mp.role, mp.kills, mp.deaths, mp.assists, mp.cs, mp.gold, mp.damage,
+                     mp.vision_score, mp.damage_to_turrets, mp.damage_to_objectives, mp.damage_taken, mp.damage_mitigated,
+                     mp.wards_placed, mp.wards_killed, mp.heal_shield_allies, mp.cc_time,
+                     mp.game_duration / 60.0::float8 AS mins,
+                     sum(mp.kills) OVER t AS team_kills,
+                     sum(mp.damage) OVER t AS team_damage,
+                     sum(mp.damage_taken + mp.damage_mitigated) OVER t AS team_taken
+              FROM match_participants mp
+              WHERE mp.queue_id = 420 AND mp.patch = ANY(?)
+              WINDOW t AS (PARTITION BY mp.match_id, mp.team_id)
+            ),
+            v AS (
+              SELECT patch, tier_bucket AS tier, role, s.stat, s.val
+              FROM p CROSS JOIN LATERAL (VALUES
+                ('kda',            (kills + assists)::float8 / greatest(deaths, 1)),
+                ('deaths_pm',      deaths / mins),
+                ('kp',             (kills + assists)::float8 / nullif(team_kills, 0)::float8),
+                ('dpm',            damage / mins),
+                ('dmg_share',      damage::float8 / nullif(team_damage, 0)::float8),
+                ('cspm',           cs / mins),
+                ('gpm',            gold / mins),
+                ('vspm',           vision_score / mins),
+                ('turret_dpm',     damage_to_turrets / mins),
+                ('objective_dpm',  damage_to_objectives / mins),
+                ('taken_share',    (damage_taken + damage_mitigated)::float8 / nullif(team_taken, 0)::float8),
+                ('wards_pm',       (wards_placed + wards_killed) / mins),
+                ('heal_shield_pm', heal_shield_allies / mins),
+                ('cc_pm',          cc_time / mins)
+              ) AS s(stat, val)
+              WHERE role IS NOT NULL AND s.val IS NOT NULL
+            ),
+            g AS (
+              SELECT patch, tier, role, stat, val FROM v
+              UNION ALL
+              SELECT patch, 'all', role, stat, val FROM v
+            )
+            INSERT INTO role_baselines (patch, tier, role, stat, games, percentiles, updated_at)
+            SELECT patch, tier, role, stat, count(*), percentile_cont(?::float8[]) WITHIN GROUP (ORDER BY val), now()
+            FROM g GROUP BY patch, tier, role, stat
+            ON CONFLICT (patch, tier, role, stat) DO UPDATE
+              SET games = EXCLUDED.games, percentiles = EXCLUDED.percentiles, updated_at = EXCLUDED.updated_at
+            """;
+
+    /** Un job "baselines": recalculează role_baselines pentru ultimele BASELINE_PATCHES patch-uri. */
+    static JsonNode refreshBaselines(Connection conn) throws SQLException {
+        List<String> patches = new ArrayList<>();
+        try (PreparedStatement ps = conn.prepareStatement(
+                "SELECT patch FROM (SELECT DISTINCT patch FROM matches WHERE queue_id = 420) x "
+                        + "ORDER BY string_to_array(patch, '.')::int[] DESC LIMIT ?")) {
+            ps.setInt(1, BASELINE_PATCHES);
+            ResultSet rs = ps.executeQuery();
+            while (rs.next()) patches.add(rs.getString(1));
+        }
+        int rows = 0;
+        if (!patches.isEmpty()) {
+            try (PreparedStatement ps = conn.prepareStatement(BASELINES_SQL)) {
+                ps.setArray(1, conn.createArrayOf("text", patches.toArray()));
+                ps.setString(2, PERCENTILE_FRACTIONS);
+                rows = ps.executeUpdate();
+            }
+        }
+        conn.commit();
+        log("[BASELINES] %d rânduri pentru patch-urile %s", rows, patches);
+        var result = OM.createObjectNode().put("rows", rows);
+        patches.forEach(result.putArray("patches")::add);
+        return result;
     }
 
     // =====================================================================
@@ -1114,6 +1212,7 @@ public class CrawlerMain {
                     case "LEADERBOARD_REGIONS" -> LEADERBOARD_REGIONS = val;
                     case "LEADERBOARD_SIZE" -> LEADERBOARD_SIZE = Integer.parseInt(val);
                     case "LEADERBOARD_TIME" -> LEADERBOARD_TIME = val;
+                    case "BASELINES_TIME" -> BASELINES_TIME = val;
                 }
             }
             log("📂 Încărcat .env din %s", f.getAbsolutePath());
