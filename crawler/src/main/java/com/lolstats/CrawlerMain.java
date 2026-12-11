@@ -137,6 +137,13 @@ public class CrawlerMain {
                         + "WHERE status = 'running' AND (worker = ? OR started_at < now() - interval '3 days')", WORKER));
         if (requeued > 0) log("↩ %d joburi întrerupte puse înapoi în coadă", requeued);
 
+        // the match_timeline_* tables come from the backend's migration V14; until the backend has run it, frames are skipped
+        // (otherwise the insert would fail and take the whole match with it).
+        FRAMES_ENABLED = withDb(c -> exists(c,
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'match_timeline_frames'"));
+        log("   Frames (live win-chance data): %s, timeline sample rate %.2f",
+                FRAMES_ENABLED ? "on" : "OFF, start the backend once to create the match_timeline tables (V14)", TIMELINE_SAMPLE_RATE);
+
         // Planificatorul pune joburi în coadă; bucla de mai jos le rulează, câte unul (aceeași cheie Riot).
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "scheduler");
@@ -311,6 +318,8 @@ public class CrawlerMain {
                 try (Connection conn = connect()) {
                     return refreshBaselines(conn);
                 }
+            case "frames":
+                return backfillFrames(job.payload().path("limit").asInt(1000), progressOf(job));
             default:
                 throw new IllegalStateException("tip de job necunoscut: " + job.type());
         }
@@ -866,6 +875,19 @@ public class CrawlerMain {
             ps.executeBatch();
         }
 
+        // Game state per minute (live win-chance model), from the same timeline.
+        if (timeline != null && FRAMES_ENABLED) {
+            Timeline tables = parseTimelineTables(timeline, teamsOf(info), itemMap);
+            if (tables != null) {
+                boolean surrender = false, early = false;
+                for (JsonNode p : info.path("participants")) {
+                    surrender |= p.path("gameEndedInSurrender").asBoolean(false);
+                    early |= p.path("gameEndedInEarlySurrender").asBoolean(false);
+                }
+                storeTimeline(conn, matchId, tables, surrender, early);
+            }
+        }
+
         conn.commit();
         return 1;
     }
@@ -927,6 +949,271 @@ public class CrawlerMain {
 
         return new TimelineInfo(order.toString(), String.join(">", maxed),
                 starting.stream().sorted().toList(), itemOrder);
+    }
+
+    // =====================================================================
+    //  TIMELINE TABLES: raw per-minute game state for the live win-chance model
+    //  (match_timeline_meta / _participants / _frames / _events, migration V14)
+    // =====================================================================
+    static volatile boolean FRAMES_ENABLED = false; // set in main() when the match_timeline_frames table exists
+
+    record TlPlayer(int participantId, String puuid, int team) {}
+
+    record PlayerFrame(int frame, int participantId, int tsMs, int totalGold, int currentGold, int xp, int level,
+                       int minions, int jungle, Integer posX, Integer posY, int kills, int deaths, int assists,
+                       List<Integer> items, int itemGold) {}
+
+    record TlEvent(int idx, int tsMs, String type, String subtype, String lane, Integer team, Integer killer,
+                   Integer victim, List<Integer> assists, Integer bounty, Integer posX, Integer posY) {}
+
+    record Timeline(int intervalMs, int frameCount, List<TlPlayer> players, List<PlayerFrame> frames,
+                    List<TlEvent> events) {}
+
+    static int otherTeam(int team) { return team == 100 ? 200 : 100; }
+
+    private static Integer posOf(JsonNode pos, String axis) {
+        return pos == null || pos.isMissingNode() || !pos.has(axis) ? null : pos.get(axis).asInt();
+    }
+
+    private static List<Integer> idList(JsonNode arr) {
+        List<Integer> out = new ArrayList<>();
+        if (arr != null && arr.isArray()) arr.forEach(n -> out.add(n.asInt()));
+        return out;
+    }
+
+    /**
+     * Reads a Riot timeline into one row per player per frame plus the game events. {@code teamOf} maps puuid to team
+     * (100/200); {@code itemMap} gives full item costs. Each frame's events happened since the previous frame, so they
+     * are applied before that frame's snapshot (everything is "as of timestamp_ms"). Null when the timeline does not
+     * have the 10 players of the match.
+     */
+    static Timeline parseTimelineTables(JsonNode tl, Map<String, Integer> teamOf, Map<Integer, ItemInfo> itemMap) {
+        JsonNode puuids = tl.path("metadata").path("participants");
+        List<TlPlayer> players = new ArrayList<>();
+        int[] team = new int[11]; // by participantId 1..10
+        for (int i = 0; i < puuids.size() && i < 10; i++) {
+            Integer t = teamOf.get(puuids.get(i).asText());
+            if (t == null) return null;
+            team[i + 1] = t;
+            players.add(new TlPlayer(i + 1, puuids.get(i).asText(), t));
+        }
+        if (players.size() != 10) return null;
+
+        int[] kills = new int[11], deaths = new int[11], assists = new int[11];
+        List<Map<Integer, Integer>> inv = new ArrayList<>(); // participantId -> itemId -> count
+        for (int i = 0; i <= 10; i++) inv.add(new TreeMap<>());
+        List<PlayerFrame> frames = new ArrayList<>();
+        List<TlEvent> events = new ArrayList<>();
+        JsonNode all = tl.path("info").path("frames");
+
+        for (int f = 0; f < all.size(); f++) {
+            JsonNode frame = all.get(f);
+            for (JsonNode e : frame.path("events")) {
+                int ts = e.path("timestamp").asInt();
+                int pid = e.path("participantId").asInt(0);
+                String type = e.path("type").asText();
+                Map<Integer, Integer> bag = pid >= 1 && pid <= 10 ? inv.get(pid) : null;
+                switch (type) {
+                    case "ITEM_PURCHASED" -> { if (bag != null) bag.merge(e.path("itemId").asInt(), 1, Integer::sum); }
+                    case "ITEM_SOLD", "ITEM_DESTROYED" -> { if (bag != null) dropItem(bag, e.path("itemId").asInt()); }
+                    case "ITEM_UNDO" -> {
+                        if (bag != null) {
+                            dropItem(bag, e.path("beforeId").asInt());
+                            if (e.path("afterId").asInt(0) > 0) bag.merge(e.path("afterId").asInt(), 1, Integer::sum);
+                        }
+                    }
+                    case "CHAMPION_KILL" -> {
+                        int killer = e.path("killerId").asInt(0), victim = e.path("victimId").asInt(0);
+                        if (victim < 1 || victim > 10) continue;
+                        deaths[victim]++;
+                        if (killer >= 1 && killer <= 10) kills[killer]++;
+                        List<Integer> helpers = idList(e.path("assistingParticipantIds"));
+                        for (int a : helpers) if (a >= 1 && a <= 10) assists[a]++;
+                        int gained = killer >= 1 && killer <= 10 ? team[killer] : otherTeam(team[victim]);
+                        JsonNode pos = e.path("position");
+                        events.add(new TlEvent(events.size(), ts, type, null, null, gained, killer, victim, helpers,
+                                e.path("bounty").asInt(0) + e.path("shutdownBounty").asInt(0),
+                                posOf(pos, "x"), posOf(pos, "y")));
+                    }
+                    case "ELITE_MONSTER_KILL" -> {
+                        int t = e.path("killerTeamId").asInt();
+                        if (t != 100 && t != 200) continue;
+                        String sub = e.path("monsterSubType").asText("");
+                        JsonNode pos = e.path("position");
+                        events.add(new TlEvent(events.size(), ts, type, sub.isEmpty() ? e.path("monsterType").asText() : sub,
+                                null, t, e.path("killerId").asInt(0), null, idList(e.path("assistingParticipantIds")),
+                                null, posOf(pos, "x"), posOf(pos, "y")));
+                    }
+                    case "BUILDING_KILL" -> {
+                        int owner = e.path("teamId").asInt(); // the team that LOST the building
+                        if (owner != 100 && owner != 200) continue;
+                        String sub = e.path("buildingType").asText();
+                        if (e.hasNonNull("towerType")) sub += "/" + e.path("towerType").asText();
+                        JsonNode pos = e.path("position");
+                        events.add(new TlEvent(events.size(), ts, type, sub, e.path("laneType").asText(null),
+                                otherTeam(owner), e.path("killerId").asInt(0), null,
+                                idList(e.path("assistingParticipantIds")), null, posOf(pos, "x"), posOf(pos, "y")));
+                    }
+                    case "TURRET_PLATE_DESTROYED" -> {
+                        int owner = e.path("teamId").asInt();
+                        if (owner != 100 && owner != 200) continue;
+                        JsonNode pos = e.path("position");
+                        events.add(new TlEvent(events.size(), ts, type, null, e.path("laneType").asText(null),
+                                otherTeam(owner), e.path("killerId").asInt(0), null, List.of(), null,
+                                posOf(pos, "x"), posOf(pos, "y")));
+                    }
+                    case "DRAGON_SOUL_GIVEN" -> {
+                        int t = e.path("teamId").asInt();
+                        if (t != 100 && t != 200) continue;
+                        events.add(new TlEvent(events.size(), ts, type, e.path("name").asText(null), null, t, null,
+                                null, List.of(), null, null, null));
+                    }
+                    case "FEAT_UPDATE" -> {
+                        int t = e.path("teamId").asInt();
+                        if (t != 100 && t != 200) continue;
+                        events.add(new TlEvent(events.size(), ts, type,
+                                e.path("featType").asText("") + ":" + e.path("featValue").asText(""), null, t, null,
+                                null, List.of(), null, null, null));
+                    }
+                    case "GAME_END" -> events.add(new TlEvent(events.size(), ts, type, null, null,
+                            e.path("winningTeam").asInt(0) == 0 ? null : e.path("winningTeam").asInt(), null, null,
+                            List.of(), null, null, null));
+                    default -> { }
+                }
+            }
+
+            JsonNode pf = frame.path("participantFrames");
+            for (int pid = 1; pid <= 10; pid++) {
+                JsonNode p = pf.path(String.valueOf(pid));
+                if (p.isMissingNode()) return null;
+                List<Integer> items = new ArrayList<>();
+                int itemGold = 0;
+                for (var en : inv.get(pid).entrySet()) {
+                    ItemInfo info = itemMap == null ? null : itemMap.get(en.getKey());
+                    for (int k = 0; k < en.getValue(); k++) {
+                        items.add(en.getKey());
+                        if (info != null) itemGold += info.cost();
+                    }
+                }
+                JsonNode pos = p.path("position");
+                frames.add(new PlayerFrame(f, pid, frame.path("timestamp").asInt(), p.path("totalGold").asInt(),
+                        p.path("currentGold").asInt(), p.path("xp").asInt(), p.path("level").asInt(1),
+                        p.path("minionsKilled").asInt(), p.path("jungleMinionsKilled").asInt(),
+                        posOf(pos, "x"), posOf(pos, "y"), kills[pid], deaths[pid], assists[pid], items, itemGold));
+            }
+        }
+        return new Timeline(tl.path("info").path("frameInterval").asInt(60_000), all.size(), players, frames, events);
+    }
+
+    private static void dropItem(Map<Integer, Integer> bag, int itemId) {
+        bag.computeIfPresent(itemId, (k, n) -> n <= 1 ? null : n - 1);
+    }
+
+    /** puuid -> team of a match from Riot match data (info.participants). */
+    static Map<String, Integer> teamsOf(JsonNode info) {
+        Map<String, Integer> out = new HashMap<>();
+        for (JsonNode p : info.path("participants")) out.put(p.path("puuid").asText(), p.path("teamId").asInt());
+        return out;
+    }
+
+    /** Writes one match's timeline tables (part of the caller's transaction). Flags may be null when unknown. */
+    static void storeTimeline(Connection conn, String matchId, Timeline t, Boolean surrender, Boolean earlySurrender)
+            throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO match_timeline_meta (match_id, frame_interval_ms, frame_count, ended_in_surrender, "
+                        + "ended_in_early_surrender) VALUES (?,?,?,?,?) ON CONFLICT DO NOTHING")) {
+            ps.setString(1, matchId);
+            ps.setInt(2, t.intervalMs());
+            ps.setInt(3, t.frameCount());
+            ps.setObject(4, surrender);
+            ps.setObject(5, earlySurrender);
+            ps.executeUpdate();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO match_timeline_participants (match_id, participant_id, puuid, team_id) VALUES (?,?,?,?) "
+                        + "ON CONFLICT DO NOTHING")) {
+            for (TlPlayer p : t.players()) {
+                ps.setString(1, matchId); ps.setInt(2, p.participantId()); ps.setString(3, p.puuid()); ps.setInt(4, p.team());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO match_timeline_frames (match_id, frame, participant_id, timestamp_ms, total_gold, "
+                        + "current_gold, xp, level, minions_killed, jungle_minions_killed, pos_x, pos_y, kills, deaths, "
+                        + "assists, items, item_gold) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?::int[],?) ON CONFLICT DO NOTHING")) {
+            for (PlayerFrame r : t.frames()) {
+                Object[] v = {matchId, r.frame(), r.participantId(), r.tsMs(), r.totalGold(), r.currentGold(), r.xp(),
+                        r.level(), r.minions(), r.jungle(), r.posX(), r.posY(), r.kills(), r.deaths(), r.assists(),
+                        intArray(r.items()), r.itemGold()};
+                for (int i = 0; i < v.length; i++) ps.setObject(i + 1, v[i]);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO match_timeline_events (match_id, event_idx, timestamp_ms, type, subtype, lane, team_id, "
+                        + "killer_id, victim_id, assist_ids, bounty, pos_x, pos_y) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?::int[],?,?,?) ON CONFLICT DO NOTHING")) {
+            for (TlEvent e : t.events()) {
+                Object[] v = {matchId, e.idx(), e.tsMs(), e.type(), e.subtype(), e.lane(), e.team(), e.killer(),
+                        e.victim(), intArray(e.assists()), e.bounty(), e.posX(), e.posY()};
+                for (int i = 0; i < v.length; i++) ps.setObject(i + 1, v[i]);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    /**
+     * Job 'frames': downloads timelines of matches already stored that have no timeline rows yet (newest first) and
+     * saves them. One Riot call per match. Payload: {"limit": 5000}. Enqueue it by hand, for example:
+     * INSERT INTO crawler_jobs (type, payload, priority) VALUES ('frames', '{"limit": 5000}', 1);
+     */
+    static JsonNode backfillFrames(int limit, Progress progress) throws Exception {
+        Map<Integer, ItemInfo> itemMap = withDb(CrawlerMain::loadItems);
+        List<String[]> todo = withDb(c -> {
+            List<String[]> out = new ArrayList<>();
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT m.match_id, m.region FROM matches m WHERE m.queue_id IN (420, 440) "
+                            + "AND NOT EXISTS (SELECT 1 FROM match_timeline_meta f WHERE f.match_id = m.match_id) "
+                            + "ORDER BY m.game_creation DESC LIMIT ?")) {
+                ps.setInt(1, limit);
+                ResultSet rs = ps.executeQuery();
+                while (rs.next()) out.add(new String[]{rs.getString(1), rs.getString(2)});
+            }
+            return out;
+        });
+        int stored = 0, failed = 0, done = 0;
+        progress.update(0, todo.size());
+        try (Connection conn = connect()) {
+            for (String[] m : todo) {
+                String matchId = m[0], route = ROUTING.get(m[1]);
+                try {
+                    Map<String, Integer> teams = new HashMap<>();
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT puuid, team_id FROM match_participants WHERE match_id = ?")) {
+                        ps.setString(1, matchId);
+                        ResultSet rs = ps.executeQuery();
+                        while (rs.next()) teams.put(rs.getString(1), rs.getInt(2));
+                    }
+                    Timeline t = route == null ? null
+                            : parseTimelineTables(riotGet(route, "/lol/match/v5/matches/" + enc(matchId) + "/timeline"), teams, itemMap);
+                    // Stored ranked matches are already >= 5 min (remakes are skipped), surrender flags are unknown.
+                    if (t == null) { failed++; conn.rollback(); }
+                    else { storeTimeline(conn, matchId, t, null, false); conn.commit(); stored++; }
+                } catch (Exception e) {
+                    conn.rollback();
+                    failed++;
+                    log("⚠ timeline %s: %s", matchId, e.getMessage());
+                    // An expired key fails every call: stop instead of burning through the whole list.
+                    if (stored == 0 && failed >= 20) throw new IllegalStateException("the first 20 timelines all failed, last: " + e);
+                }
+                if (++done % 50 == 0) progress.update(done, todo.size());
+            }
+        }
+        progress.update(done, todo.size());
+        return OM.createObjectNode().put("matches", todo.size()).put("stored", stored).put("failed", failed);
     }
 
     static int lastIndexOf(List<Integer> list, int val) {
