@@ -169,6 +169,8 @@ cp crawler/.env.example crawler/.env    # DB_*, RIOT_API_KEY, PATCH_LATEST, CRAW
 - It works from the `crawler_jobs` table (created by the backend's migration V10: start the backend once before the first crawler run). One job at a time, highest priority first:
   - `matches` (priority 0): one tier on every platform of `CRAWL_QUOTAS`. When none is left, the crawler queues a new round, one job per tier.
   - `leaderboard` (priority 10): top `LEADERBOARD_SIZE` players per tier of one region of `LEADERBOARD_REGIONS`. Queued every day at `LEADERBOARD_TIME` (default `23:30`, Romania time), and on start if that run was missed. It runs as soon as the current tier finishes.
+  - `frames` (queued by hand): downloads timelines of stored ranked matches that have no frames yet, newest first, one Riot call each. `INSERT INTO crawler_jobs (type, payload, priority) VALUES ('frames', '{"limit": 5000}', 1);`
+- **Live win-chance data:** every timeline the crawler downloads is also saved minute by minute in `match_frames` (gold, xp, cs, levels per team and role, kills, towers, plates, inhibitors, dragons, elder, herald, grubs, baron, atakhan) and `match_events` (the same events with exact times). Needs migration V14: start the backend once first; until then the crawler skips frames and says so on start. Raise `TIMELINE_SAMPLE_RATE` (up to `1.0`) to collect faster; each timeline is one extra Riot call.
 - **`PATCH_LATEST`** (for example `16.23`): matches of other patches are skipped. **Update it on Railway at every new patch**, otherwise the crawler runs without saving anything.
 - The crawler has its own copy of the import logic (`MatchIngestService` / `ItemService`). A schema or import-rule change must be made **in both places**.
 - It shares the Riot key's rate limit if it uses the same key as the backend.
@@ -187,7 +189,7 @@ cp crawler/.env.example crawler/.env    # DB_*, RIOT_API_KEY, PATCH_LATEST, CRAW
 | `DDRAGON_LOCALE` | `en_US` | Language of champion text |
 | `ENABLE_CRON` | `true` | Data Dragon sync on boot and hourly |
 | `ENABLE_WORKER` / `WORKER_CONCURRENCY` | `true` / `2` | Background job worker. On restart it only fails the interrupted jobs of its own machine |
-| `TIMELINE_SAMPLE_RATE` | `0.25` | Share of matches that also fetch the timeline (skill order, starting items) |
+| `TIMELINE_SAMPLE_RATE` | `0.25` | Share of matches that also fetch the timeline (skill order, starting items, and the per-minute frames for the live win-chance model) |
 | `FIRST_IMPORT_COUNT` | `20` | Matches imported per queue the first time a player is searched |
 | `REFRESH_COOLDOWN_SECONDS` | `120` | Minimum time between two refreshes, and between two "Load more" imports, of the same player |
 | `LOW_SAMPLE_GAMES` | `100` | Rows with fewer games are flagged `lowSample` |

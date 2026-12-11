@@ -137,6 +137,13 @@ public class CrawlerMain {
                         + "WHERE status = 'running' AND (worker = ? OR started_at < now() - interval '3 days')", WORKER));
         if (requeued > 0) log("↩ %d joburi întrerupte puse înapoi în coadă", requeued);
 
+        // match_frames comes from the backend's migration V14; until the backend has run it, frames are skipped
+        // (otherwise the insert would fail and take the whole match with it).
+        FRAMES_ENABLED = withDb(c -> exists(c,
+                "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'match_frames'"));
+        log("   Frames (live win-chance data): %s, timeline sample rate %.2f",
+                FRAMES_ENABLED ? "on" : "OFF, start the backend once to create match_frames (V14)", TIMELINE_SAMPLE_RATE);
+
         // Planificatorul pune joburi în coadă; bucla de mai jos le rulează, câte unul (aceeași cheie Riot).
         ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
             Thread t = new Thread(r, "scheduler");
@@ -311,6 +318,8 @@ public class CrawlerMain {
                 try (Connection conn = connect()) {
                     return refreshBaselines(conn);
                 }
+            case "frames":
+                return backfillFrames(job.payload().path("limit").asInt(1000), progressOf(job));
             default:
                 throw new IllegalStateException("tip de job necunoscut: " + job.type());
         }
@@ -866,6 +875,12 @@ public class CrawlerMain {
             ps.executeBatch();
         }
 
+        // Game state per minute (live win-chance model), from the same timeline.
+        if (timeline != null && FRAMES_ENABLED) {
+            Frames frames = parseFrames(timeline, seatsOf(info));
+            if (frames != null) storeFrames(conn, matchId, frames);
+        }
+
         conn.commit();
         return 1;
     }
@@ -927,6 +942,223 @@ public class CrawlerMain {
 
         return new TimelineInfo(order.toString(), String.join(">", maxed),
                 starting.stream().sorted().toList(), itemOrder);
+    }
+
+    // =====================================================================
+    //  FRAMES: game state per minute, for the live win-chance model (tables match_frames, match_events, V14)
+    // =====================================================================
+    static final List<String> ROLES = List.of("top", "jungle", "mid", "adc", "support");
+    static volatile boolean FRAMES_ENABLED = false; // set in main() when the match_frames table exists
+
+    /** A player as the timeline needs it: team (100/200) and role index in ROLES (-1 when unknown). */
+    record Seat(int team, int role) {}
+
+    record FrameRow(int minute, int team, int tsMs, int gold, int xp, int cs, int levels, int damage,
+                    List<Integer> goldByRole, List<Integer> levelByRole, int kills, int towers, int plates,
+                    int inhibitors, int dragons, int elders, int heralds, int grubs, int barons, int atakhans) {}
+
+    record EventRow(int seq, int tsMs, String type, int team, Integer victimLevel) {}
+
+    record Frames(List<FrameRow> frames, List<EventRow> events) {}
+
+    /** Running totals of one team. */
+    static final class TeamCount {
+        int kills, towers, plates, inhibitors, dragons, elders, heralds, grubs, barons, atakhans;
+    }
+
+    static int otherTeam(int team) { return team == 100 ? 200 : 100; }
+
+    /**
+     * Reads a Riot timeline into one row per minute per team, plus the events. {@code seats} maps puuid -> team and
+     * role. Each frame's events happened since the previous frame, so they are counted before that frame's snapshot.
+     * Null when the timeline does not have the 10 players of the match.
+     */
+    static Frames parseFrames(JsonNode tl, Map<String, Seat> seats) {
+        JsonNode puuids = tl.path("metadata").path("participants");
+        Seat[] seat = new Seat[11]; // participantId 1..10
+        for (int i = 0; i < puuids.size() && i < 10; i++) seat[i + 1] = seats.get(puuids.get(i).asText());
+        for (int id = 1; id <= 10; id++) if (seat[id] == null) return null;
+
+        Map<Integer, TeamCount> count = Map.of(100, new TeamCount(), 200, new TeamCount());
+        int[] lastLevel = new int[11];
+        Arrays.fill(lastLevel, 1);
+        List<FrameRow> frames = new ArrayList<>();
+        List<EventRow> events = new ArrayList<>();
+        JsonNode all = tl.path("info").path("frames");
+
+        for (int minute = 0; minute < all.size(); minute++) {
+            JsonNode frame = all.get(minute);
+            for (JsonNode e : frame.path("events")) {
+                int ts = e.path("timestamp").asInt();
+                String type = null;
+                int team = 0;
+                Integer victimLevel = null;
+                switch (e.path("type").asText()) {
+                    case "CHAMPION_KILL" -> {
+                        int victim = e.path("victimId").asInt();
+                        if (victim < 1 || victim > 10) continue;
+                        team = otherTeam(seat[victim].team()); // also right for executes (killerId 0)
+                        type = "kill";
+                        victimLevel = lastLevel[victim];
+                        count.get(team).kills++;
+                    }
+                    case "BUILDING_KILL" -> {
+                        int owner = e.path("teamId").asInt(); // the team that LOST the building
+                        if (owner != 100 && owner != 200) continue;
+                        team = otherTeam(owner);
+                        switch (e.path("buildingType").asText()) {
+                            case "TOWER_BUILDING" -> { type = "tower"; count.get(team).towers++; }
+                            case "INHIBITOR_BUILDING" -> { type = "inhibitor"; count.get(team).inhibitors++; }
+                            default -> { continue; }
+                        }
+                    }
+                    case "TURRET_PLATE_DESTROYED" -> {
+                        int owner = e.path("teamId").asInt();
+                        if (owner != 100 && owner != 200) continue;
+                        team = otherTeam(owner);
+                        type = "plate";
+                        count.get(team).plates++;
+                    }
+                    case "ELITE_MONSTER_KILL" -> {
+                        team = e.path("killerTeamId").asInt();
+                        if (team != 100 && team != 200) continue;
+                        TeamCount c = count.get(team);
+                        switch (e.path("monsterType").asText()) {
+                            case "DRAGON" -> {
+                                if ("ELDER_DRAGON".equals(e.path("monsterSubType").asText())) { type = "elder"; c.elders++; }
+                                else { type = "dragon"; c.dragons++; }
+                            }
+                            case "RIFTHERALD" -> { type = "herald"; c.heralds++; }
+                            case "HORDE" -> { type = "grubs"; c.grubs++; }
+                            case "BARON_NASHOR" -> { type = "baron"; c.barons++; }
+                            case "ATAKHAN" -> { type = "atakhan"; c.atakhans++; }
+                            default -> { continue; }
+                        }
+                    }
+                    default -> { continue; }
+                }
+                events.add(new EventRow(events.size(), ts, type, team, victimLevel));
+            }
+
+            // Snapshot of both teams at this frame.
+            JsonNode pf = frame.path("participantFrames");
+            for (int team : new int[]{100, 200}) {
+                int gold = 0, xp = 0, cs = 0, levels = 0, damage = 0;
+                Integer[] goldByRole = {0, 0, 0, 0, 0};
+                Integer[] levelByRole = {0, 0, 0, 0, 0};
+                for (int id = 1; id <= 10; id++) {
+                    if (seat[id].team() != team) continue;
+                    JsonNode p = pf.path(String.valueOf(id));
+                    int g = p.path("totalGold").asInt();
+                    int lvl = p.path("level").asInt(1);
+                    gold += g;
+                    xp += p.path("xp").asInt();
+                    cs += p.path("minionsKilled").asInt() + p.path("jungleMinionsKilled").asInt();
+                    levels += lvl;
+                    damage += p.path("damageStats").path("totalDamageDoneToChampions").asInt();
+                    if (seat[id].role() >= 0) { goldByRole[seat[id].role()] = g; levelByRole[seat[id].role()] = lvl; }
+                }
+                TeamCount c = count.get(team);
+                frames.add(new FrameRow(minute, team, frame.path("timestamp").asInt(), gold, xp, cs, levels, damage,
+                        List.of(goldByRole), List.of(levelByRole), c.kills, c.towers, c.plates, c.inhibitors,
+                        c.dragons, c.elders, c.heralds, c.grubs, c.barons, c.atakhans));
+            }
+            for (int id = 1; id <= 10; id++) lastLevel[id] = pf.path(String.valueOf(id)).path("level").asInt(lastLevel[id]);
+        }
+        return new Frames(frames, events);
+    }
+
+    /** Seats of a match from Riot match data (info.participants). */
+    static Map<String, Seat> seatsOf(JsonNode info) {
+        Map<String, Seat> out = new HashMap<>();
+        for (JsonNode p : info.path("participants")) {
+            String role = ROLE_MAP.get(p.path("teamPosition").asText());
+            out.put(p.path("puuid").asText(), new Seat(p.path("teamId").asInt(), role == null ? -1 : ROLES.indexOf(role)));
+        }
+        return out;
+    }
+
+    /** Writes frames and events of one match (part of the caller's transaction). */
+    static void storeFrames(Connection conn, String matchId, Frames f) throws SQLException {
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO match_frames (match_id, minute, team_id, ts_ms, gold, xp, cs, levels, damage, gold_by_role, "
+                        + "level_by_role, kills, towers, plates, inhibitors, dragons, elders, heralds, grubs, barons, atakhans) "
+                        + "VALUES (?,?,?,?,?,?,?,?,?,?::int[],?::int[],?,?,?,?,?,?,?,?,?,?) ON CONFLICT DO NOTHING")) {
+            for (FrameRow r : f.frames()) {
+                Object[] v = {matchId, r.minute(), r.team(), r.tsMs(), r.gold(), r.xp(), r.cs(), r.levels(), r.damage(),
+                        intArray(r.goldByRole()), intArray(r.levelByRole()), r.kills(), r.towers(), r.plates(),
+                        r.inhibitors(), r.dragons(), r.elders(), r.heralds(), r.grubs(), r.barons(), r.atakhans()};
+                for (int i = 0; i < v.length; i++) ps.setObject(i + 1, v[i]);
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+        try (PreparedStatement ps = conn.prepareStatement(
+                "INSERT INTO match_events (match_id, seq, ts_ms, type, team_id, victim_level) VALUES (?,?,?,?,?,?) "
+                        + "ON CONFLICT DO NOTHING")) {
+            for (EventRow e : f.events()) {
+                ps.setString(1, matchId);
+                ps.setInt(2, e.seq());
+                ps.setInt(3, e.tsMs());
+                ps.setString(4, e.type());
+                ps.setInt(5, e.team());
+                setIntOrNull(ps, 6, e.victimLevel());
+                ps.addBatch();
+            }
+            ps.executeBatch();
+        }
+    }
+
+    /**
+     * Job 'frames': downloads timelines of matches already stored that have no frames yet (newest first) and saves
+     * their frames. One Riot call per match. Payload: {"limit": 5000}. Enqueue it by hand, for example:
+     * INSERT INTO crawler_jobs (type, payload, priority) VALUES ('frames', '{"limit": 5000}', 1);
+     */
+    static JsonNode backfillFrames(int limit, Progress progress) throws Exception {
+        List<String[]> todo = withDb(c -> {
+            List<String[]> out = new ArrayList<>();
+            try (PreparedStatement ps = c.prepareStatement(
+                    "SELECT m.match_id, m.region FROM matches m WHERE m.queue_id IN (420, 440) "
+                            + "AND NOT EXISTS (SELECT 1 FROM match_frames f WHERE f.match_id = m.match_id) "
+                            + "ORDER BY m.game_creation DESC LIMIT ?")) {
+                ps.setInt(1, limit);
+                ResultSet rs = ps.executeQuery();
+                while (rs.next()) out.add(new String[]{rs.getString(1), rs.getString(2)});
+            }
+            return out;
+        });
+        int stored = 0, failed = 0, done = 0;
+        progress.update(0, todo.size());
+        try (Connection conn = connect()) {
+            for (String[] m : todo) {
+                String matchId = m[0], route = ROUTING.get(m[1]);
+                try {
+                    Map<String, Seat> seats = new HashMap<>();
+                    try (PreparedStatement ps = conn.prepareStatement(
+                            "SELECT puuid, team_id, role FROM match_participants WHERE match_id = ?")) {
+                        ps.setString(1, matchId);
+                        ResultSet rs = ps.executeQuery();
+                        while (rs.next()) {
+                            String role = rs.getString(3);
+                            seats.put(rs.getString(1), new Seat(rs.getInt(2), role == null ? -1 : ROLES.indexOf(role)));
+                        }
+                    }
+                    Frames f = route == null ? null
+                            : parseFrames(riotGet(route, "/lol/match/v5/matches/" + enc(matchId) + "/timeline"), seats);
+                    if (f == null) { failed++; conn.rollback(); }
+                    else { storeFrames(conn, matchId, f); conn.commit(); stored++; }
+                } catch (Exception e) {
+                    conn.rollback();
+                    failed++;
+                    log("⚠ frames %s: %s", matchId, e.getMessage());
+                    // An expired key fails every call: stop instead of burning through the whole list.
+                    if (stored == 0 && failed >= 20) throw new IllegalStateException("the first 20 timelines all failed, last: " + e);
+                }
+                if (++done % 50 == 0) progress.update(done, todo.size());
+            }
+        }
+        progress.update(done, todo.size());
+        return OM.createObjectNode().put("matches", todo.size()).put("stored", stored).put("failed", failed);
     }
 
     static int lastIndexOf(List<Integer> list, int val) {

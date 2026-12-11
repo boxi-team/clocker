@@ -150,4 +150,86 @@ class CrawlerMainTest {
         List<Integer> inOrder = CrawlerMain.completedInOrder(List.of(1001, 3089, 3031, 3089), map);
         assertEquals(List.of(3089, 3031), inOrder);
     }
+
+    // ---------- frames (live win-chance data) ----------
+
+    /** 10 players p1..p10: p1-p5 blue (top..support), p6-p10 red. Frame 0 at 0 s, frame 1 at 60 s. */
+    private static Map<String, CrawlerMain.Seat> seats() {
+        Map<String, CrawlerMain.Seat> s = new java.util.HashMap<>();
+        for (int id = 1; id <= 10; id++) s.put("p" + id, new CrawlerMain.Seat(id <= 5 ? 100 : 200, (id - 1) % 5));
+        return s;
+    }
+
+    private static com.fasterxml.jackson.databind.node.ObjectNode frame(int ts, int goldEach, int level, String eventsJson)
+            throws Exception {
+        var f = OM.createObjectNode().put("timestamp", ts);
+        var pf = f.putObject("participantFrames");
+        for (int id = 1; id <= 10; id++) {
+            pf.putObject(String.valueOf(id)).put("totalGold", goldEach + id).put("xp", 100).put("level", level)
+                    .put("minionsKilled", 2).put("jungleMinionsKilled", 1)
+                    .putObject("damageStats").put("totalDamageDoneToChampions", 10);
+        }
+        f.set("events", OM.readTree(eventsJson));
+        return f;
+    }
+
+    private static com.fasterxml.jackson.databind.node.ObjectNode timeline(String... puuids) throws Exception {
+        var tl = OM.createObjectNode();
+        var parts = tl.putObject("metadata").putArray("participants");
+        for (String p : puuids) parts.add(p);
+        var frames = tl.putObject("info").putArray("frames");
+        frames.add(frame(0, 500, 2, "[]"));
+        frames.add(frame(60_000, 800, 3, """
+                [{"type":"CHAMPION_KILL","timestamp":30000,"killerId":2,"victimId":6},
+                 {"type":"CHAMPION_KILL","timestamp":31000,"killerId":0,"victimId":3},
+                 {"type":"BUILDING_KILL","timestamp":40000,"teamId":200,"buildingType":"TOWER_BUILDING"},
+                 {"type":"TURRET_PLATE_DESTROYED","timestamp":41000,"teamId":100},
+                 {"type":"ELITE_MONSTER_KILL","timestamp":50000,"killerTeamId":200,"monsterType":"DRAGON","monsterSubType":"ELDER_DRAGON"},
+                 {"type":"ELITE_MONSTER_KILL","timestamp":51000,"killerTeamId":100,"monsterType":"DRAGON","monsterSubType":"FIRE_DRAGON"},
+                 {"type":"ELITE_MONSTER_KILL","timestamp":52000,"killerTeamId":100,"monsterType":"HORDE"},
+                 {"type":"WARD_PLACED","timestamp":53000,"creatorId":1}]"""));
+        return tl;
+    }
+
+    @Test
+    void parseFramesCountsEventsPerTeamAndSnapshotsEveryMinute() throws Exception {
+        CrawlerMain.Frames f = CrawlerMain.parseFrames(
+                timeline("p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "p10"), seats());
+        assertNotNull(f);
+        assertEquals(4, f.frames().size()); // 2 minutes x 2 teams
+
+        CrawlerMain.FrameRow blue1 = f.frames().get(2), red1 = f.frames().get(3);
+        assertEquals(1, blue1.minute());
+        assertEquals(100, blue1.team());
+        assertEquals(5 * 800 + (1 + 2 + 3 + 4 + 5), blue1.gold());
+        assertEquals(List.of(801, 802, 803, 804, 805), blue1.goldByRole());
+        assertEquals(15, blue1.levels());
+        assertEquals(15, blue1.cs());
+        // blue: killed p6, took a tower, a dragon and void grubs. red: killed p3 (execute counts too), plate, elder.
+        assertEquals(1, blue1.kills());
+        assertEquals(1, blue1.towers());
+        assertEquals(1, blue1.dragons());
+        assertEquals(1, blue1.grubs());
+        assertEquals(0, blue1.elders());
+        assertEquals(1, red1.kills());
+        assertEquals(1, red1.plates());
+        assertEquals(1, red1.elders());
+        assertEquals(0, red1.dragons());
+        // minute 0 has no events yet
+        assertEquals(0, f.frames().get(0).kills());
+
+        assertEquals(7, f.events().size()); // the ward is ignored
+        CrawlerMain.EventRow kill = f.events().get(0);
+        assertEquals("kill", kill.type());
+        assertEquals(100, kill.team());
+        assertEquals(2, kill.victimLevel()); // level at the previous frame
+        assertEquals("elder", f.events().get(4).type());
+        assertEquals(200, f.events().get(4).team());
+    }
+
+    @Test
+    void parseFramesNeedsAllTenPlayers() throws Exception {
+        assertNull(CrawlerMain.parseFrames(
+                timeline("p1", "p2", "p3", "p4", "p5", "p6", "p7", "p8", "p9", "stranger"), seats()));
+    }
 }
