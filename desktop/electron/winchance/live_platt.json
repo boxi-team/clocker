@@ -1,0 +1,28 @@
+{
+  "a": 0.9891506949397928,
+  "b": 0.037457526821482484,
+  "features": [
+    "minute",
+    "item_gold_diff",
+    "level_sum_diff",
+    "cs_diff",
+    "kills_diff",
+    "kills_last3_diff",
+    "item_gold_delta3",
+    "towers_diff",
+    "blue_deep_towers_lost",
+    "red_deep_towers_lost",
+    "blue_inhibs_down",
+    "red_inhibs_down",
+    "dragons_blue",
+    "dragons_red",
+    "soul_team",
+    "elder_secs_left",
+    "baron_secs_left",
+    "grubs_diff",
+    "herald_diff",
+    "atakhan_diff",
+    "alive_diff",
+    "respawn_secs_diff"
+  ]
+}

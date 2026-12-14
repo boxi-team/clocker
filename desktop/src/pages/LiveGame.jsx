@@ -9,6 +9,7 @@ import { champIcon, champId, loadAssets, getPlayerLiveGame, getFeaturedLiveGames
 import { navigate } from '../hooks/useUrl';
 import ObjectiveTimers from '../components/ObjectiveTimers';
 import PlayerCards from '../components/PlayerCards';
+import WinChance from '../components/WinChance';
 import { hasRiftObjectives } from '../lib/objectives';
 
 // three.js only loads when a map is on screen (its own chunk), never on the other pages.
@@ -700,6 +701,8 @@ export default function LiveGame({ summoner, onSearch }) {
                     </button>
                 )}
             </div>
+
+            <WinChance />
 
             {/* Centered Search Hero Bar */}
             <div className="mb-8 mx-auto max-w-2xl">

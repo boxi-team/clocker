@@ -20,6 +20,15 @@ contextBridge.exposeInMainWorld('boxi', {
       return () => ipcRenderer.removeListener('window:maximized', fn);
     },
   },
+  // Win chance of the game running on this PC (electron/winchance), null outside a game.
+  winChance: {
+    get: () => ipcRenderer.sendSync('winchance:get'),
+    onUpdate: (cb) => {
+      const fn = (_e, game) => cb(game);
+      ipcRenderer.on('winchance:update', fn);
+      return () => ipcRenderer.removeListener('winchance:update', fn);
+    },
+  },
   riotAccount: {
     get: () => riotAccount,
     // Keeps what the main process actually wrote (cleaned); a rejected save leaves the old value.
