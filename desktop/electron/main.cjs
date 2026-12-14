@@ -4,6 +4,7 @@ const { app, BrowserWindow, protocol, net, shell, ipcMain, screen } = require('e
 const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
+const { startWinChance } = require('./winchance/watch.cjs');
 
 const DEV_URL = process.env.BOXI_DEV_URL; // set by `npm run dev`
 const DIST = path.join(__dirname, '..', 'dist');
@@ -131,6 +132,7 @@ else {
   app.whenReady().then(() => {
     if (!DEV_URL) serveDist();
     createWindow();
+    startWinChance();
     app.on('activate', () => { if (!BrowserWindow.getAllWindows().length) createWindow(); });
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

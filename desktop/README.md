@@ -14,6 +14,13 @@ npm run dev     # Vite dev server + Electron window with hot reload
 npm start       # build to dist/ and open it in Electron (app://boxi)
 ```
 
+Desktop only: while a game runs on this PC, Live Game shows your team's **win chance**. `electron/winchance/` reads
+the game every 5 s from League itself (Live Client Data API, `127.0.0.1:2999`; no Riot key, no backend) and runs a
+LightGBM model on it: items, levels, CS, kills, towers, inhibitors, dragons, baron, elder and respawn timers.
+Summoner's Rift only, from minute 1. The model (`live_lgbm.txt`, `live_platt.json`) comes from the
+`boxi-winchance` project: `python 14_export_app_model.py <clocker>/desktop/electron/winchance`. Tests:
+`npm test`. To try it without a game, serve a saved `allgamedata` answer and set `BOXI_LIVE_URL` to it.
+
 The navbar is a floating icon rail on the left; it opens (icons + labels) while the mouse is over it. Settings (gear at the bottom of the navbar)
 opens over the app: Riot account, boxi.gg login, theme, optimized mode.
 
